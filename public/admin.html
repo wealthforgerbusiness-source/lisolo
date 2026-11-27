@@ -204,6 +204,13 @@ a{color:inherit}
 
 .fail{max-width:420px;margin:18vh auto 0;text-align:center;display:grid;gap:14px;padding:0 20px}
 .fail h2{font-size:24px;font-weight:800}
+/* Login admin */
+.admin-login{position:fixed;inset:0;z-index:500;background:rgba(27,18,13,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:24px}
+.admin-login h2{font-size:24px;font-weight:800;margin-bottom:20px}
+.admin-login input{width:280px;height:48px;border-radius:12px;border:0;padding:0 16px;font-size:16px;margin-bottom:12px}
+.admin-login button{width:280px;height:48px;border-radius:12px;background:var(--o);color:#fff;font-weight:800;font-size:16px}
+.admin-login button:hover{background:var(--o2)}
+.admin-login .err{color:#ff4d4d;font-size:14px;margin-top:10px;text-align:center}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
 </style>
 </head>
@@ -229,6 +236,13 @@ a{color:inherit}
 <div class="boot" id="boot" aria-hidden="true"><img src="/images/lisolo-symbole-blanc.png" alt="" width="72" height="68"></div>
 
 <div id="root" hidden>
+  <div id="adminLogin" class="admin-login" hidden>
+    <h2>Connexion Administrateur</h2>
+    <input id="adminUser" type="text" placeholder="Identifiant admin" autocomplete="username">
+    <input id="adminPass" type="password" placeholder="Mot de passe" autocomplete="current-password">
+    <button id="adminLoginBtn" type="button">Se connecter</button>
+    <div id="adminLoginErr" class="err"></div>
+  </div>
   <nav class="nav" id="nav" aria-label="Navigation de l’administration">
     <a class="nav-brand" href="/app" aria-label="Retour à l’application"><span class="logo-o" aria-hidden="true"></span><span>Lisolo</span></a>
     <div class="nav-list">
@@ -291,6 +305,32 @@ a{color:inherit}
   };
   function explain(e) { return (e && ERR[e.code]) || 'Une erreur est survenue. Réessaie.'; }
 
+  var adminAuthenticated = false;
+  var adminCsrfToken = '';
+
+  function readAdminCookie(name) {
+    var h = document.cookie;
+    if (!h) return '';
+    for (var p of h.split(';')) {
+      var i = p.indexOf('=');
+      if (i > 0 && p.slice(0, i).trim() === name) return decodeURIComponent(p.slice(i + 1).trim());
+    }
+    return '';
+  }
+
+  async function checkAdminSession() {
+    try {
+      await api('/api/admin/me', { auth: false });
+      adminAuthenticated = true;
+      adminCsrfToken = readAdminCookie('lisolo_admin_session') || '';
+      return true;
+    } catch (e) {
+      adminAuthenticated = false;
+      adminCsrfToken = '';
+      return false;
+    }
+  }
+
   async function api(path, opts) {
     opts = opts || {};
     var res;
@@ -298,7 +338,7 @@ a{color:inherit}
       res = await fetch(path, {
         method: opts.method || 'GET',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo', 'X-Device-Id': deviceId },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo', 'X-Device-Id': deviceId, ...(adminCsrfToken && path.startsWith('/api/admin/') ? { 'x-admin-token': adminCsrfToken } : {}) },
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
       });
     } catch (e) {
@@ -926,17 +966,35 @@ a{color:inherit}
   window.addEventListener('hashchange', showTab);
 
   async function init() {
-    var me;
-    try { me = await api('/api/me'); }
-    catch (e) {
-      if (e.status === 401) { location.replace('/login'); return; }
-      document.body.appendChild(h('div', { class: 'fail' }, h('h2', { text: 'Connexion impossible' }), h('p', { class: 'muted', text: explain(e) }),
-        h('button', { class: 'btn pri', type: 'button', on: { click: function () { location.reload(); } } }, 'Réessayer')));
-      $('#boot').classList.add('off');
+    var ok = await checkAdminSession();
+    if (!ok) {
+      $('#root').hidden = false;
+      $('#adminLogin').hidden = false;
+      $('#adminLoginBtn').addEventListener('click', async function () {
+        var u = $('#adminUser').value.trim();
+        var p = $('#adminPass').value.trim();
+        try {
+          var resp = await fetch('/api/admin/login', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo' },
+            body: JSON.stringify({ username: u, password: p })
+          });
+          if (!resp.ok) { $('#adminLoginErr').textContent = 'Identifiant ou mot de passe invalide.'; return; }
+          adminCsrfToken = readAdminCookie('lisolo_admin_session') || '';
+          adminAuthenticated = true;
+          $('#adminLogin').hidden = true;
+          $('#who').textContent = 'admin';
+          await buildPage();
+          var b = $('#boot');
+          b.classList.add('off');
+          setTimeout(function () { b.remove(); }, 500);
+        } catch (e) {
+          $('#adminLoginErr').textContent = 'Erreur de connexion.';
+        }
+      });
       return;
     }
-    if (!me.isAdmin) { location.replace('/app'); return; }
-    $('#who').textContent = me.email;
+    $('#who').textContent = 'admin';
     $('#root').hidden = false;
     showTab();
     $('#refresh').addEventListener('click', async function () {
@@ -948,8 +1006,9 @@ a{color:inherit}
       setTimeout(function () { b.classList.remove('spin'); }, 650);
     });
     $('#logout').addEventListener('click', async function () {
-      try { await api('/api/auth/logout', { method: 'POST', body: {} }); } catch (e) {}
-      leaving = true;
+      try { await api('/api/admin/logout', { method: 'POST', body: {} }); } catch (e) {}
+      adminAuthenticated = false;
+      adminCsrfToken = '';
       location.replace('/login');
     });
     await buildPage();
