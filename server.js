@@ -43,7 +43,7 @@ const ADMIN_EMAILS = new Set(
     .filter(Boolean)
 );
 
-['FIREBASE_WEB_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_APP_ID', 'APP_BASE_URL', 'ADMIN_EMAILS'].forEach((k) => {
+['FIREBASE_WEB_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_APP_ID', 'APP_BASE_URL'].forEach((k) => {
   if (!process.env[k]) console.warn('[config] variable manquante:', k);
 });
 
@@ -74,8 +74,10 @@ const FieldValue = admin.firestore.FieldValue;
 // SECRET utilisé pour la signature des cookies de session et l'empreinte d'appareil.
 const SESSION_SECRET = SECRET || crypto.randomBytes(32).toString('hex');
 
-// Authentification admin dédiée (identifiants UNIQUEMENT en variables d'environnement Render)
-const ADMIN_USER = String(process.env.ADMIN_USER || 'admin').toLowerCase();
+// ---------- Authentification admin (mot de passe seul) ----------
+// Le hash du mot de passe vit UNIQUEMENT dans la variable d'environnement ADMIN_PASSWORD_HASH (Render).
+// Format : sel$hash (scrypt N=16384, r=8, p=1, 64 octets).
+// Session = jeton signé HMAC (sans état) : elle survit aux redémarrages du serveur.
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 if (!ADMIN_PASSWORD_HASH && isProd) {
   console.error('[boot] ADMIN_PASSWORD_HASH manquante en production. Arrêt.');
@@ -83,11 +85,42 @@ if (!ADMIN_PASSWORD_HASH && isProd) {
 }
 const ADMIN_COOKIE = 'lisolo_admin_session';
 const ADMIN_SESSION_MS = 24 * 60 * 60 * 1000;
-const adminSessions = new Map(); // token -> { expiresAt, createdAt }
+const revokedAdmin = new Map(); // jeton -> expiration (déconnexions explicites)
 
-async function hashAdminPassword(password, salt) {
+const adminSig = (x) => crypto.createHmac('sha256', SESSION_SECRET).update('admin|' + x).digest('hex');
+const adminCsrfFor = (token) => crypto.createHmac('sha256', SESSION_SECRET).update('csrf|' + token).digest('hex').slice(0, 32);
+
+function newAdminToken() {
+  const exp = Date.now() + ADMIN_SESSION_MS;
+  const p = exp + '.' + crypto.randomBytes(12).toString('hex');
+  return { token: p + '.' + adminSig(p), exp };
+}
+
+function adminTokenValid(token) {
+  const p = String(token || '').split('.');
+  if (p.length !== 3) return false;
+  const exp = Number(p[0]);
+  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  if (revokedAdmin.has(token)) return false;
+  const a = Buffer.from(p[2]);
+  const b = Buffer.from(adminSig(p[0] + '.' + p[1]));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function revokeAdminToken(token) {
+  const p = String(token || '').split('.');
+  const exp = Number(p[0]);
+  if (!Number.isFinite(exp)) return;
+  revokedAdmin.set(token, exp);
+  if (revokedAdmin.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of revokedAdmin) if (v < now) revokedAdmin.delete(k);
+  }
+}
+
+function hashAdminPassword(password, salt) {
   return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => err ? reject(err) : resolve(key.toString('hex')));
+    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => (err ? reject(err) : resolve(key)));
   });
 }
 
@@ -97,7 +130,8 @@ async function verifyAdminPassword(password, stored) {
     if (parts.length !== 2) return false;
     const [salt, hash] = parts;
     const key = await hashAdminPassword(password, salt);
-    return key === hash;
+    const good = Buffer.from(hash, 'hex');
+    return good.length === key.length && crypto.timingSafeEqual(good, key);
   } catch (e) {
     return false;
   }
@@ -293,6 +327,7 @@ function originOk(req) {
 }
 
 const cookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'lax', path: '/' });
+const adminCookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'strict', path: '/' });
 const clearCookie = (res) => res.clearCookie(COOKIE, cookieOpts());
 
 function readCookie(req, name) {
@@ -549,37 +584,30 @@ const requireAuth = wrap(async (req, res, next) => {
   next();
 });
 
-// Session admin dédiée (cookie lisolo_admin_session, vérifiée côté serveur).
-// CSRF double-submit : sur les mutations, le header X-Admin-Token doit égaler le cookie admin.
-const requireAdminSession = wrap(async (req, res, next) => {
+// Session admin : cookie httpOnly signé (HMAC), vérifié côté serveur.
+// CSRF : sur les mutations, le header X-Admin-Token doit égaler le jeton dérivé de la session
+// (le client l'obtient via /api/admin/me, le cookie étant illisible en JavaScript).
+function adminTokenFromReq(req) {
   const token = readCookie(req, ADMIN_COOKIE);
-  if (!token) fail(401, 'admin_required');
-  const session = adminSessions.get(token);
-  if (!session || session.expiresAt < Date.now()) {
-    adminSessions.delete(token);
+  return token && adminTokenValid(token) ? token : '';
+}
+
+const requireAdminSession = wrap(async (req, res, next) => {
+  const token = adminTokenFromReq(req);
+  if (!token) {
+    res.clearCookie(ADMIN_COOKIE, adminCookieOpts());
     fail(401, 'admin_required');
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const csrf = req.get('x-admin-token') || '';
-    if (csrf !== token) fail(403, 'csrf_invalid');
+    const csrf = String(req.get('x-admin-token') || '');
+    const good = adminCsrfFor(token);
+    const a = Buffer.from(csrf);
+    const b = Buffer.from(good);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail(403, 'csrf_invalid');
   }
-  req.admin = session;
+  req.admin = { token };
   next();
 });
-
-// Page admin : 404 si pas de session admin valide (jamais 403, jamais la page).
-const requireAdminPage = [
-  (req, res, next) => {
-    const token = readCookie(req, ADMIN_COOKIE);
-    if (!token) return res.status(404).type('text').send('Page introuvable');
-    const session = adminSessions.get(token);
-    if (!session || session.expiresAt < Date.now()) {
-      adminSessions.delete(token);
-      return res.status(404).type('text').send('Page introuvable');
-    }
-    next();
-  }
-];
 
 const pageCache = {};
 function loadPage(name) {
@@ -628,8 +656,103 @@ function sendPage(res, name, meta) {
   const nonce = res.locals.nonce;
   if (meta) html = injectMeta(html, meta);
   html = html.replace(/<script(?![^>]*\snonce=)/gi, () => `<script nonce="${nonce}"`);
-  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': name === 'admin' ? 'no-store' : 'no-cache' });
   if (name === 'admin' || name === 'login') res.set('X-Robots-Tag', 'noindex, nofollow');
+  return res.send(html);
+}
+
+// Page de connexion admin : affichée à toute personne sans session valide.
+// Elle ne contient AUCUN élément du dashboard : seulement un champ mot de passe.
+const ADMIN_LOGIN_HTML = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lisolo</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F85A03">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>
+:root{--o:#F85A03;--o2:#D84C00;--o3:#B53E00;--tint:#FFF2EA;--ink:#1B120D;--mut:#75675F;--line:#EADFD7}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--o);color:var(--ink);display:grid;place-items:center;padding:20px;-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:380px;background:#fff;border-radius:26px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.logo{display:block;width:44px;height:41px;margin:0 auto 14px;background:var(--o);-webkit-mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat;mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat}
+h1{font-size:22px;font-weight:800;text-align:center}
+p.sub{margin-top:6px;text-align:center;color:var(--mut);font-size:14.5px}
+form{margin-top:20px;display:grid;gap:12px}
+.inp{position:relative}
+.inp input{width:100%;height:52px;border:1.5px solid var(--line);border-radius:14px;padding:0 74px 0 16px;font:inherit;font-size:16px;outline:0;transition:border-color .2s,box-shadow .2s}
+.inp input:focus{border-color:var(--o);box-shadow:0 0 0 4px rgba(248,90,3,.15)}
+.eye{position:absolute;right:6px;top:6px;height:40px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:13.5px;font-weight:800;color:var(--o2);cursor:pointer}
+.eye:hover{background:var(--tint)}
+button.go{height:54px;border:0;border-radius:14px;background:var(--o);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 10px 22px rgba(248,90,3,.32);transition:background .2s,opacity .2s}
+button.go:hover:not(:disabled){background:var(--o2)}
+button.go:disabled{opacity:.55;cursor:not-allowed}
+.err{min-height:20px;text-align:center;color:#C0261B;font-size:14px;font-weight:700}
+</style>
+</head>
+<body>
+<main class="card">
+  <span class="logo" aria-hidden="true"></span>
+  <h1>Accès sécurisé</h1>
+  <p class="sub">Entre ton mot de passe.</p>
+  <form id="f" novalidate>
+    <div class="inp">
+      <input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" autofocus>
+      <button type="button" class="eye" id="eye">Voir</button>
+    </div>
+    <button class="go" id="go" type="submit">Se connecter</button>
+    <div class="err" id="err" role="alert" aria-live="polite"></div>
+  </form>
+</main>
+<script>
+(function () {
+  var f = document.getElementById('f');
+  var p = document.getElementById('p');
+  var go = document.getElementById('go');
+  var err = document.getElementById('err');
+  var eye = document.getElementById('eye');
+  eye.addEventListener('click', function () {
+    var show = p.type === 'password';
+    p.type = show ? 'text' : 'password';
+    eye.textContent = show ? 'Cacher' : 'Voir';
+  });
+  f.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (go.disabled) return;
+    err.textContent = '';
+    if (!p.value) { err.textContent = 'Entre ton mot de passe.'; return; }
+    go.disabled = true;
+    try {
+      var r = await fetch('/api/admin/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo' },
+        body: JSON.stringify({ password: p.value })
+      });
+      if (r.ok) { location.replace('/admin'); return; }
+      err.textContent = r.status === 429 ? 'Trop d’essais. Réessaie dans quelques minutes.' : 'Mot de passe incorrect.';
+    } catch (e) {
+      err.textContent = 'Pas de connexion internet.';
+    }
+    go.disabled = false;
+    p.select();
+  });
+})();
+</script>
+</body>
+</html>`;
+
+function sendAdminLogin(res) {
+  const nonce = res.locals.nonce;
+  const html = ADMIN_LOGIN_HTML.replace(/<script/gi, () => `<script nonce="${nonce}"`);
+  res.set({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
   return res.send(html);
 }
 
@@ -1187,7 +1310,7 @@ app.post(
       if (lim.answersPerQuiz !== null && (qs.data().answers || 0) >= lim.answersPerQuiz) return 'full';
       tx.create(rref, { nickname: nick, score, total: n, at: Date.now(), from: fp });
       tx.update(qref, { answers: FieldValue.increment(1) });
-      tx.set(qref.collection('resultRequests').doc(fp), { nickname, score, total, requestedAt: Date.now(), published: false }, { merge: true });
+      tx.set(qref.collection('resultRequests').doc(fp), { nickname: nick, score, total: n, requestedAt: Date.now(), published: false }, { merge: true });
       return 'ok';
     });
     if (out === 'gone') fail(404, 'not_found');
@@ -1281,21 +1404,21 @@ app.post(
   })
 );
 
-// Login admin : identifiant + mot de passe haché (variables d'environnement Render uniquement)
+// ---------- Admin : connexion par mot de passe seul ----------
 app.post(
   '/api/admin/login',
-  limiter(10 * 60000, 10),
+  limiter(10 * 60000, 8),
   wrap(async (req, res) => {
     const b = body(req);
-    const username = String(b.username || '').toLowerCase().trim();
-    const password = String(b.password || '');
-    if (username !== ADMIN_USER) fail(401, 'admin_required');
+    const password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
     if (!ADMIN_PASSWORD_HASH) fail(503, 'admin_not_configured');
-    const ok = await verifyAdminPassword(password, ADMIN_PASSWORD_HASH);
-    if (!ok) fail(401, 'admin_required');
-    const token = crypto.randomBytes(32).toString('hex');
-    adminSessions.set(token, { expiresAt: Date.now() + ADMIN_SESSION_MS, createdAt: Date.now() });
-    res.cookie(ADMIN_COOKIE, token, { ...cookieOpts(), maxAge: ADMIN_SESSION_MS });
+    const ok = password.length > 0 && (await verifyAdminPassword(password, ADMIN_PASSWORD_HASH));
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 600));
+      fail(401, 'admin_required');
+    }
+    const { token } = newAdminToken();
+    res.cookie(ADMIN_COOKIE, token, { ...adminCookieOpts(), maxAge: ADMIN_SESSION_MS });
     res.json({ ok: true });
   })
 );
@@ -1304,16 +1427,14 @@ app.post(
   '/api/admin/logout',
   requireAdminSession,
   wrap(async (req, res) => {
-    adminSessions.delete(readCookie(req, ADMIN_COOKIE));
-    res.clearCookie(ADMIN_COOKIE, cookieOpts());
+    revokeAdminToken(req.admin.token);
+    res.clearCookie(ADMIN_COOKIE, adminCookieOpts());
     res.json({ ok: true });
   })
 );
 
-app.get(
-  '/api/admin/me',
-  requireAdminSession,
-  (req, res) => res.json({ ok: true, user: ADMIN_USER })
+app.get('/api/admin/me', limiter(60000, 60), requireAdminSession, (req, res) =>
+  res.json({ ok: true, csrf: adminCsrfFor(req.admin.token) })
 );
 
 payments.mountRoutes();
@@ -1570,15 +1691,17 @@ app.get(
   })
 );
 
+// Recherche : ?q=pseudo (ou email). Sans q : liste paginée des 20 plus récents.
 app.get(
   '/api/admin/users',
   limiter(60000, 60),
   requireAdminSession,
   wrap(async (req, res) => {
-    const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase().slice(0, 254) : '';
+    const raw = typeof req.query.q === 'string' ? req.query.q : typeof req.query.email === 'string' ? req.query.email : '';
+    const term = raw.trim().toLowerCase().replace(/^@/, '').slice(0, 254);
     let q = db.collection('users');
-    if (email) {
-      q = q.where('email', '==', email).limit(5);
+    if (term) {
+      q = term.includes('@') ? q.where('email', '==', term).limit(5) : q.where('username', '==', term).limit(5);
     } else {
       const beforeRaw = Number(req.query.before);
       const before = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : Date.now() + 1;
@@ -1589,7 +1712,7 @@ app.get(
       const x = d.data();
       return {
         uid: d.id,
-        email: x.email,
+        email: x.email || '',
         displayName: x.displayName,
         username: x.username,
         age: ageFromBirth(x.birthDate),
@@ -1601,7 +1724,7 @@ app.get(
         banned: !!x.banned,
       };
     });
-    res.json({ items, next: !email && snap.size === 20 ? items[items.length - 1].createdAt : null });
+    res.json({ items, next: !term && snap.size === 20 ? items[items.length - 1].createdAt : null });
   })
 );
 
@@ -1634,7 +1757,6 @@ app.post(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
-    if (target === req.user.uid) fail(400, 'self_ban');
     const banned = body(req).banned === true;
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1653,7 +1775,6 @@ app.delete(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
-    if (target === req.user.uid) fail(400, 'self_delete');
     if (body(req).confirm !== 'SUPPRIMER') fail(400, 'confirm_required');
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1688,8 +1809,11 @@ app.get('/app.html', (req, res) => res.redirect(301, '/app'));
 app.get('/legal', (req, res) => sendPage(res, 'legal', null));
 app.get('/legal.html', (req, res) => res.redirect(301, '/legal'));
 
-// Page admin : UNIQUEMENT derrière requireAdminPage. Répond 404 à tout autre visiteur.
-app.get(['/admin', '/admin.html', '/Admin', '/ADMIN', '/ADMIN.HTML', '/admin/'], ...requireAdminPage, (req, res) => sendPage(res, 'admin', null));
+// /admin : session valide -> dashboard ; sinon -> page avec uniquement le champ mot de passe.
+// Le code du dashboard n'est jamais envoyé sans session admin valide.
+app.get(['/admin', '/admin/', '/admin.html'], (req, res) =>
+  adminTokenFromReq(req) ? sendPage(res, 'admin', null) : sendAdminLogin(res)
+);
 
 app.get(
   '/u/:username',
