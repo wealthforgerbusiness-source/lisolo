@@ -332,8 +332,8 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
 .orow .inp{height:46px;font-size:15.5px}
 .ok-view{text-align:center;display:grid;gap:14px;justify-items:center;padding-top:30px}
 .ok-view svg.big{width:96px;height:96px}
-.ok-view svg.big circle{fill:none;stroke:var(--o);stroke-width:4;stroke-dasharray:252;stroke-dashoffset:252;animation:draw .6s .1s var(--ease) forwards}
-.ok-view svg.big path{fill:none;stroke:var(--o);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .55s var(--ease) forwards}
+.ok-view svg.big circle{fill:none;stroke:#fff;stroke-width:4;stroke-dasharray:252;stroke-dashoffset:252;animation:draw .6s .1s var(--ease) forwards}
+.ok-view svg.big path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .55s var(--ease) forwards}
 .view>*{min-width:0}
 .linkline{display:flex;min-width:0;align-items:center;gap:8px;width:100%;background:var(--tint);border-radius:16px;padding:6px 6px 6px 16px}
 .linkline .lt{color:var(--o3)}
@@ -381,8 +381,8 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
 .cta2{display:grid;gap:10px}
 .sent{text-align:center;display:grid;gap:12px;justify-items:center;padding:6px 0}
 .sent svg.big{width:92px;height:92px}
-.sent svg.big circle{fill:none;stroke:var(--o);stroke-width:4;stroke-dasharray:252;stroke-dashoffset:252;animation:draw .6s .1s var(--ease) forwards}
-.sent svg.big path{fill:none;stroke:var(--o);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .55s var(--ease) forwards}
+.sent svg.big circle{fill:none;stroke:#fff;stroke-width:4;stroke-dasharray:252;stroke-dashoffset:252;animation:draw .6s .1s var(--ease) forwards}
+.sent svg.big path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .55s var(--ease) forwards}
 .err-t{background:var(--tint);color:var(--o3);border-radius:14px;padding:12px 14px;font-weight:700;font-size:14.5px}
 .shake{animation:shake .4s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
@@ -406,7 +406,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1 .9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/><path d="M16 8l4 4-4 4M20 12H9"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
     <symbol id="i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
@@ -454,6 +454,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
   var PRICE_LABEL = '2 $ par mois';
+  var TERMS_VERSION = '2';
   var SHARE_LINKS = {
     msg: {
       kicker: 'MESSAGE ANONYME',
@@ -1353,7 +1354,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       a.click();
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      toast('Image enregistrée. Publie-la en statut sur WhatsApp, Instagram, Snapchat, Facebook…');
+      toast('Image enregistrée. Publie-la en statut.');
     } catch (e) {
       toast('Impossible de créer l’image.', 'err');
     }
@@ -1475,6 +1476,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
           h('button', { class: 'btn soft', type: 'button', on: { click: function () { shareLink(url, 'Réponds au quiz de ' + myName() + ' sur Lisolo'); } } }, ic('share'), 'Partager'),
           h('button', { class: 'btn ghost', type: 'button', on: { click: function () { copyLink(url); } } }, ic('copy'), 'Copier'),
           h('button', { class: 'btn ghost', type: 'button', on: { click: function () { showResults(q); } } }, ic('list'), 'Résultats'),
+          h('button', { class: 'btn ghost', type: 'button', on: { click: function () { publishQuizResults(q); } } }, ic('star'), 'Publier'),
           h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Supprimer le quiz', on: { click: async function () {
             if (!(await ask('Supprimer ce quiz ?', 'Le lien ne fonctionnera plus. Cette action est définitive.', 'Supprimer', true))) return;
             try {
@@ -1546,6 +1548,61 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
         }
       }
       load().catch(function (e) { body.textContent = ''; body.appendChild(h('p', { class: 'muted', text: explain(e) })); });
+    });
+  }
+
+  function publishQuizResults(q) {
+    openSheet(function (card, close) {
+      var list = h('div', { class: 'stack' });
+      var btnAll = h('button', { class: 'btn pri block', type: 'button', disabled: true }, 'Publier tous les résultats');
+      btnAll.addEventListener('click', async function () {
+        btnAll.classList.add('loading');
+        try {
+          var d = await api('/api/quizzes/' + q.id + '/publish-results', { method: 'POST', body: {} });
+          btnAll.classList.remove('loading');
+          toast(d.published + ' résultat(s) publié(s).');
+          close();
+        } catch (e) { btnAll.classList.remove('loading'); toast(explain(e), 'err'); }
+      });
+      add(card, [
+        h('h3', { text: 'Publier les résultats' }),
+        h('p', { class: 'muted', text: 'Choisis qui reçoit son résultat, ou publie tout d’un coup.' }),
+        list,
+        btnAll
+      ]);
+      api('/api/quizzes/' + q.id + '/result-requests')
+        .then(function (d) {
+          list.textContent = '';
+          if (!d.items || !d.items.length) {
+            list.appendChild(h('p', { class: 'muted', text: 'Aucune demande de résultat pour le moment.' }));
+            btnAll.disabled = true;
+            return;
+          }
+          d.items.forEach(function (it) {
+            var b = h('button', { class: 'btn pri sm', type: 'button', on: { click: async function () {
+              b.classList.add('loading');
+              try {
+                var dd = await api('/api/quizzes/' + q.id + '/publish-results', { method: 'POST', body: { targetId: it.id } });
+                b.classList.remove('loading');
+                toast('Résultat publié.');
+                close();
+              } catch (e) { b.classList.remove('loading'); toast(explain(e), 'err'); }
+            } } }, it.published ? 'Publié' : 'Publier');
+            if (it.published) b.disabled = true;
+            var row = h('div', { class: 'rr' },
+              h('b', { text: it.nickname }),
+              h('span', { class: 'sc', text: it.score + '/' + it.total }),
+              b
+            );
+            list.appendChild(row);
+          });
+          btnAll.disabled = false;
+        })
+        .catch(function (e) {
+          list.textContent = '';
+          list.appendChild(h('p', { class: 'muted', text: explain(e) }));
+          btnAll.disabled = true;
+        });
     });
   }
 
@@ -2010,10 +2067,10 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
 
     async function submit() {
       card.textContent = '';
-      add(card, [h('div', { class: 'sk', style: 'height:160px' }), h('p', { class: 'muted', style: 'text-align:center', text: 'Calcul de ton score…' })]);
+      add(card, [h('div', { class: 'sk', style: 'height:160px' }), h('p', { class: 'muted', style: 'text-align:center', text: 'Envoi de tes réponses…' })]);
       try {
-        var r = await api('/api/public/quizzes/' + id + '/answers', { method: 'POST', auth: false, body: { nickname: nick, answers: answers, hp: '' } });
-        result(r);
+        await api('/api/public/quizzes/' + id + '/answers', { method: 'POST', auth: false, body: { nickname: nick, answers: answers, hp: '' } });
+        resultSent();
       } catch (e) {
         card.textContent = '';
         var retry = h('button', { class: 'btn pri block', type: 'button', on: { click: submit } }, 'Réessayer');
@@ -2021,41 +2078,185 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       }
     }
 
-    function result(r) {
+    function resultSent() {
       card.textContent = '';
-      var ratio = r.total ? r.score / r.total : 0;
-      var verdict = ratio === 1 ? 'Parfait ! Tu le connais par cœur.' : ratio >= 0.7 ? 'Très bien joué !' : ratio >= 0.4 ? 'Pas mal, tu peux faire mieux.' : 'Aïe, rejoue pour t’améliorer.';
       var svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 120 120');
+      svg.setAttribute('class', 'big');
+      svg.setAttribute('viewBox', '0 0 100 100');
       svg.setAttribute('aria-hidden', 'true');
-      var bg = document.createElementNS(NS, 'circle');
-      bg.setAttribute('class', 'bg'); bg.setAttribute('cx', '60'); bg.setAttribute('cy', '60'); bg.setAttribute('r', '54');
-      var fgc = document.createElementNS(NS, 'circle');
-      fgc.setAttribute('class', 'fg'); fgc.setAttribute('cx', '60'); fgc.setAttribute('cy', '60'); fgc.setAttribute('r', '54');
-      svg.appendChild(bg); svg.appendChild(fgc);
-      var rev = h('div', { class: 'rev' });
-      z.questions.forEach(function (q, i) {
-        var good = answers[i] === r.correct[i];
-        rev.appendChild(h('div', { class: 'rv' },
-          h('span', { class: 'ri' + (good ? '' : ' bad') }, ic(good ? 'check' : 'x')),
-          h('div', null, h('b', { text: q.q }),
-            h('span', { text: 'Ta réponse : ' + q.options[answers[i]] }),
-            good ? null : h('span', { text: 'Bonne réponse : ' + q.options[r.correct[i]] }))));
-      });
-      var again = h('button', { class: 'btn ghost block', type: 'button', on: { click: intro } }, 'Rejouer');
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('class', 'bg'); c.setAttribute('cx', '50'); c.setAttribute('cy', '50'); c.setAttribute('r', '40');
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('class', 'fg');
+      p.setAttribute('d', 'M30 51 L44 64 L70 37');
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke', '#fff');
+      p.setAttribute('stroke-width', '5');
+      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('stroke-linejoin', 'round');
+      p.setAttribute('stroke-dasharray', '60');
+      p.setAttribute('stroke-dashoffset', '60');
+      svg.appendChild(c); svg.appendChild(p);
       add(card, [
-        h('div', { class: 'score' }, svg, h('b', { text: r.score + '/' + r.total })),
-        h('h2', { text: verdict, style: 'text-align:center' }),
-        rev,
-        h('div', { class: 'cta2' },
-          h('a', { class: 'btn pri block', href: '/login#signup' }, 'Créer mon propre quiz'),
-          again)
+        svg,
+        h('h2', { text: 'Merci, tes réponses sont envoyées', style: 'text-align:center' }),
+        h('p', { class: 'muted', style: 'text-align:center;max-width:340px;margin:10px auto', text: 'Le créateur du quiz publiera les résultats. Tu pourras les voir depuis ton écran de résultat.' }),
+        h('button', { class: 'btn pri block', type: 'button', on: { click: function () { requestResult(id, nick); } } }, 'Demander mes résultats')
       ]);
-      requestAnimationFrame(function () { requestAnimationFrame(function () { fgc.style.strokeDashoffset = String(339.3 * (1 - ratio)); }); });
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { p.style.strokeDashoffset = '0'; });
+      });
+    }
+
+    async function requestResult(qid, nickname) {
+      try {
+        await api('/api/public/quizzes/' + qid + '/result-request', { method: 'POST', auth: false, body: { nickname: nickname } });
+        toast('Demande envoyée au créateur du quiz.');
+      } catch (e) {
+        toast(explain(e), 'err');
+      }
     }
 
     content.appendChild(card);
+    checkAndShowPublished(id, nick);
+  }
+
+  async function checkAndShowPublished(qid, nickname) {
+    try {
+      var d = await api('/api/public/quizzes/' + qid + '/result-published', { auth: false });
+      if (d && d.published) {
+        card.textContent = '';
+        resultPublished(d.score, d.total, z.title);
+        return;
+      }
+    } catch (e) {}
     intro();
+  }
+
+  function resultPublished(score, total, title) {
+    card.textContent = '';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'big');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('aria-hidden', 'true');
+    var c = document.createElementNS(NS, 'circle');
+    c.setAttribute('class', 'bg'); c.setAttribute('cx', '50'); c.setAttribute('cy', '50'); c.setAttribute('r', '40');
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('class', 'fg');
+    p.setAttribute('d', 'M30 51 L44 64 L70 37');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', '#fff');
+    p.setAttribute('stroke-width', '5');
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+    p.setAttribute('stroke-dasharray', '60');
+    p.setAttribute('stroke-dashoffset', '60');
+    svg.appendChild(c); svg.appendChild(p);
+    add(card, [
+      svg,
+      h('h2', { text: 'Ton résultat', style: 'text-align:center' }),
+      h('div', { class: 'score' }, h('b', { text: score + '/' + total })),
+      h('p', { class: 'muted', style: 'text-align:center;max-width:340px;margin:10px auto', text: 'Quiz : ' + title }),
+      h('button', { class: 'btn pri block', type: 'button', on: { click: function () { shareResult(score, total, title); } } }, 'Partager')
+    ]);
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { p.style.strokeDashoffset = '0'; });
+    });
+  }
+
+  async function resultBlob(score, total, title) {
+    var W = 1080, H = 1300, FF = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#FC6E15');
+    grad.addColorStop(0.5, '#F85A03');
+    grad.addColorStop(1, '#C94500');
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.arc(W * 0.94, H * 0.06, 380, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.1)'; g.beginPath(); g.arc(W * 0.04, H * 0.99, 340, 0, Math.PI * 2); g.fill();
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(255,255,255,.94)'; g.font = '800 34px ' + FF;
+    g.fillText('TON RÉSULTAT', W / 2, 260);
+    var size = 130;
+    g.font = '800 ' + size + 'px ' + FF;
+    g.fillStyle = '#fff';
+    g.fillText(score + '/' + total, W / 2, 620);
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '800 30px ' + FF;
+    g.fillText(title, W / 2, 740);
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '600 26px ' + FF;
+    g.fillText('Lisolo · messages anonymes et quiz', W / 2, 860);
+    return new Promise(function (res, rej) { c.toBlob(function (b) { b ? res(b) : rej(new Error('blob')); }, 'image/png'); });
+  }
+
+  async function shareResult(score, total, title, btn) {
+    if (btn) btn.classList.add('loading');
+    try {
+      var blob = await resultBlob(score, total, title);
+      var file = new File([blob], 'lisolo-resultat.png', { type: 'image/png' });
+      var text = 'J\'ai obtenu ' + score + '/' + total + ' au quiz "' + title + '" sur Lisolo !';
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: text }); if (btn) btn.classList.remove('loading'); return; }
+        catch (e) { if (e && e.name === 'AbortError') { if (btn) btn.classList.remove('loading'); return; } }
+      }
+      var url = URL.createObjectURL(blob);
+      var a = h('a', { href: url, download: 'lisolo-resultat.png' });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      toast('Image enregistrée. Partage-la en statut.');
+    } catch (e) { toast('Impossible de créer l’image.', 'err'); }
+    if (btn) btn.classList.remove('loading');
+  }
+
+  // Fenêtre bloquante : compléter âge et sexe pour les comptes anciens
+  function blockingProfileSheet() {
+    return openSheet(function (card, close) {
+      var ageInput = h('input', { class: 'inp', type: 'number', inputmode: 'numeric', min: '13', max: '110', placeholder: 'Ton âge', 'aria-label': 'Ton âge' });
+      var sexM = h('button', { class: 'btn soft', type: 'button', 'aria-checked': 'false' }, 'Masculin');
+      var sexF = h('button', { class: 'btn soft', type: 'button', 'aria-checked': 'false' }, 'Féminin');
+      var sel = '';
+      function pick(el, g) {
+        sel = g;
+        sexM.setAttribute('aria-checked', String(el === sexM));
+        sexF.setAttribute('aria-checked', String(el === sexF));
+        sexM.className = 'btn ' + (el === sexM ? 'pri' : 'soft');
+        sexF.className = 'btn ' + (el === sexF ? 'pri' : 'soft');
+      }
+      sexM.addEventListener('click', function () { pick(sexM, 'masculin'); });
+      sexF.addEventListener('click', function () { pick(sexF, 'féminin'); });
+      var go = h('button', { class: 'btn pri block', type: 'button' }, 'Valider');
+      var hint = h('p', { class: 'muted', style: 'font-size:13px;text-align:center' }, 'Ces infos sont obligatoires pour continuer.');
+      add(card, [
+        h('h3', { text: 'Complète ton profil' }),
+        h('p', { class: 'muted', text: 'Ton âge et ton sexe sont requis pour utiliser Lisolo.' }),
+        h('div', { class: 'row2' },
+          h('div', null, h('label', { class: 'lbl', text: 'Âge' }), ageInput),
+          h('div', null, h('label', { class: 'lbl', text: 'Sexe' }), h('div', { class: 'seg' }, sexM, sexF))
+        ),
+        hint,
+        go
+      ]);
+      go.addEventListener('click', async function () {
+        var age = Number(ageInput.value);
+        if (!age || age < 13 || age > 110) { hint.textContent = 'Âge invalide (13 à 110).'; hint.className = 'muted bad'; return; }
+        if (!sel) { hint.textContent = 'Choisis Masculin ou Féminin.'; hint.className = 'muted bad'; return; }
+        go.classList.add('loading');
+        try {
+          var birth = (new Date().getFullYear() - age) + '-01-01';
+          await api('/api/me', { method: 'PATCH', body: { birthDate: birth, gender: sel } });
+          await loadMe(true);
+          close();
+          render();
+        } catch (e) {
+          go.classList.remove('loading');
+          hint.textContent = explain(e);
+          hint.className = 'muted bad';
+        }
+      });
+    }, function () {
+      setTimeout(blockingProfileSheet, 50);
+    });
   }
 
   async function appMode() {
@@ -2071,6 +2272,16 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
         h('h2', { text: 'Connexion impossible' }),
         h('p', { class: 'muted', text: explain(e) }),
         h('button', { class: 'btn pri block', type: 'button', on: { click: function () { location.reload(); } } }, 'Réessayer'))));
+      hideBoot();
+      return;
+    }
+    if (S.me.age === null || !S.me.gender) {
+      blockingProfileSheet();
+      hideBoot();
+      return;
+    }
+    if (!S.me.terms || String(S.me.terms.version) !== String(TERMS_VERSION)) {
+      location.replace('/legal?next=/app');
       hideBoot();
       return;
     }
