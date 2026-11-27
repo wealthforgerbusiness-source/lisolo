@@ -532,6 +532,17 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
     if (target) setTimeout(function () { target.scrollIntoView(); }, 60);
   }
 
+  // Afficher la barre de validation uniquement si la personne est connectée
+  // (sinon l'acceptation ne peut pas être enregistrée).
+  fetch('/api/me', { credentials: 'same-origin', headers: { 'X-Requested-With': 'lisolo' } })
+    .then(function (r) {
+      if (!r.ok) return;
+      bar.hidden = false;
+      bar.classList.add('show');
+      onScroll();
+    })
+    .catch(function () {});
+
   fetch('/api/config', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
