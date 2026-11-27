@@ -13,13 +13,25 @@ const createPay = require('./pay');
 
 const isProd = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT) || 10000;
-const TERMS_VERSION = String(process.env.TERMS_VERSION || '1');
+const TERMS_VERSION = String(process.env.TERMS_VERSION || '2');
 const SESSION_MS = 14 * 24 * 60 * 60 * 1000;
 const DAY = 86400000;
 const MIN_AGE = 13;
 const MAX_AGE = 110;
 const COOKIE = 'lisolo_session';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+// SESSION_SECRET : variable d'environnement dédiée. En production, le serveur
+// refuse de démarrer si elle est absente. Elle ne doit jamais dériver d'une
+// clé privée ni d'un secret Firebase.
+const SECRET = process.env.SESSION_SECRET;
+if (!SECRET) {
+  if (isProd) {
+    console.error('[boot] SESSION_SECRET manquante en production. Arrêt.');
+    process.exit(1);
+  }
+  console.warn('[boot] SESSION_SECRET manquante en développement. Valeur temporaire générée.');
+}
 
 let BASE = String(process.env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
 if (BASE && !/^https?:\/\//i.test(BASE)) BASE = 'https://' + BASE;
@@ -59,8 +71,8 @@ db.settings({ ignoreUndefinedProperties: true });
 const auth = admin.auth();
 const FieldValue = admin.firestore.FieldValue;
 
-const SECRET =
-  process.env.SESSION_SECRET || crypto.createHash('sha256').update(String(sa.private_key)).digest('hex');
+// SECRET utilisé pour la signature des cookies de session et l'empreinte d'appareil.
+const SESSION_SECRET = SECRET || crypto.randomBytes(32).toString('hex');
 
 const VAPID_PUBLIC = String(process.env.VAPID_PUBLIC_KEY || '').trim();
 const VAPID_PRIVATE = String(process.env.VAPID_PRIVATE_KEY || '').trim();
@@ -185,6 +197,14 @@ function ageFromBirth(raw) {
   return age;
 }
 
+function ageBucket(age) {
+  if (age === null || age === undefined) return 'non_renseigne';
+  if (age < 18) return 'moins_de_18';
+  if (age < 25) return '18_24';
+  if (age < 35) return '25_34';
+  return '35_plus';
+}
+
 function validateBirth(raw) {
   if (raw === undefined || raw === null || raw === '') return { error: 'birth_required' };
   const iso = typeof raw === 'string' ? raw.trim() : '';
@@ -193,6 +213,12 @@ function validateBirth(raw) {
   if (age === null) return { error: 'birth_invalid' };
   if (age < MIN_AGE) return { error: 'age_too_young' };
   return { iso, age };
+}
+
+function validateGender(raw) {
+  const g = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (g !== 'masculin' && g !== 'féminin') return { error: 'gender_invalid' };
+  return { gender: g };
 }
 
 function getIp(req) {
@@ -204,7 +230,7 @@ function getIp(req) {
 function fingerprint(req) {
   const dev = String(req.get('x-device-id') || '').slice(0, 64);
   const ua = String(req.get('user-agent') || '').slice(0, 200);
-  return crypto.createHmac('sha256', SECRET).update(getIp(req) + '|' + ua + '|' + dev).digest('hex').slice(0, 20);
+  return crypto.createHmac('sha256', SESSION_SECRET).update(getIp(req) + '|' + ua + '|' + dev).digest('hex').slice(0, 20);
 }
 
 const baseUrl = (req) => BASE || `${req.protocol}://${req.get('host')}`;
@@ -329,12 +355,15 @@ function meView(u) {
     photo: u.photo || '',
     birthDate: u.birthDate || '',
     age: ageFromBirth(u.birthDate),
+    ageBucket: ageBucket(ageFromBirth(u.birthDate)),
+    gender: u.gender || '',
     plan: prem ? 'premium' : 'free',
     planExpiresAt: prem ? u.planExpiresAt : 0,
     limits: prem ? LIMITS.premium : LIMITS.free,
     usage: { messagesThisMonth: used, quizzes: u.quizCount || 0 },
     unread: u.unread || 0,
     isAdmin: ADMIN_EMAILS.has(String(u.email).toLowerCase()),
+    terms: u.terms || { version: '', at: 0 },
     price: payments.price,
   };
 }
@@ -354,14 +383,15 @@ function genUsername(base) {
   return b + crypto.randomInt(1000, 99999);
 }
 
-async function createProfile(decoded, input, birthDate, cred) {
+async function createProfile(decoded, input, birthDate, gender, cred) {
   const uid = decoded.uid;
-  // Les comptes pseudo + code n'ont pas d'email : on garde une chaîne vide.
   const email = decoded.email ? String(decoded.email).toLowerCase() : '';
   const displayName = clean(String(decoded.name || email.split('@')[0] || 'Utilisateur')).replace(/\s+/g, ' ').slice(0, 40) || 'Utilisateur';
   const photo = safePhoto(decoded.picture);
   const wanted = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
   if (wanted && (!USERNAME_RE.test(wanted) || RESERVED.has(wanted))) fail(400, 'username_invalid');
+  const g = validateGender(gender);
+  if (g.error) fail(400, g.error);
   for (let i = 0; i < 6; i++) {
     const uname = wanted || genUsername(email.split('@')[0]);
     const uRef = db.collection('usernames').doc(uname);
@@ -377,6 +407,7 @@ async function createProfile(decoded, input, birthDate, cred) {
           displayName,
           username: uname,
           photo,
+          gender: g.gender,
           plan: 'free',
           planExpiresAt: 0,
           createdAt: now,
@@ -391,7 +422,7 @@ async function createProfile(decoded, input, birthDate, cred) {
           lastUsernameChange: 0,
           provider: (decoded.firebase && decoded.firebase.sign_in_provider) || '',
         });
-        tx.create(uRef, { uid, displayName, photo });
+        tx.create(uRef, { uid, displayName, photo, gender: g.gender });
         if (cred) tx.create(db.doc('credentials/' + uid), { salt: cred.salt, hash: cred.hash, fails: 0, lockUntil: 0, createdAt: now });
         return true;
       });
@@ -439,7 +470,6 @@ async function mintSession(uid) {
   if (!key) fail(503, 'config_missing');
   const customToken = await auth.createCustomToken(uid);
   const headers = { 'Content-Type': 'application/json' };
-  // Si la clé API est limitée par "référent HTTP", Google refuse les appels sans Referer.
   if (BASE) headers.Referer = BASE + '/';
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=' + encodeURIComponent(key), {
     method: 'POST',
@@ -489,6 +519,13 @@ const requireAuth = wrap(async (req, res, next) => {
   req.user = u;
   next();
 });
+
+// Page admin : 404 (page introuvable) si l'utilisateur n'est pas l'admin.
+const requireAdminPage = [
+  requireAuth,
+  (req, res, next) =>
+    ADMIN_EMAILS.has(String(req.user.email).toLowerCase()) ? next() : res.status(404).type('text').send('Page introuvable'),
+];
 
 const requireAdmin = [
   requireAuth,
@@ -642,89 +679,6 @@ app.get('/api/config', limiter(60000, 240), (req, res) => {
   });
 });
 
-app.post(
-  '/api/auth/session',
-  limiter(10 * 60000, 200),
-  wrap(async (req, res) => {
-    const b = body(req);
-    let decoded;
-    try {
-      decoded = await auth.verifyIdToken(idToken(b));
-    } catch (e) {
-      if (e instanceof HttpError) throw e;
-      fail(401, 'invalid_token');
-    }
-    if (Date.now() / 1000 - decoded.auth_time > 1800) fail(401, 'recent_login_required');
-    const provider = decoded.firebase && decoded.firebase.sign_in_provider;
-    if (provider !== 'google.com' && provider !== 'password') fail(400, 'provider_not_allowed');
-    if (!decoded.email || !decoded.email_verified) fail(403, 'email_not_verified');
-    const accepted = b.acceptTerms === true;
-    // La date de naissance n'est plus obligatoire : une confirmation « 13 ans ou plus » suffit.
-    const ageOk = b.confirmAge === true;
-    const snap = await userRef(decoded.uid).get();
-    let isNew = false;
-    if (!snap.exists) {
-      if (!accepted) fail(409, 'terms_required');
-      let birthIso = '';
-      if (b.birthDate) {
-        const birth = validateBirth(b.birthDate);
-        if (birth.error) fail(400, birth.error);
-        birthIso = birth.iso;
-      } else if (!ageOk) {
-        fail(400, 'birth_required');
-      }
-      isNew = await createProfile(decoded, b, birthIso);
-      userCache.del(decoded.uid);
-      if (isNew) bump('users');
-    } else {
-      const u = snap.data();
-      if (u.banned) fail(403, 'banned');
-      if (ageFromBirth(u.birthDate) === null && !u.ageConfirmed) {
-        if (b.birthDate) {
-          const birth = validateBirth(b.birthDate);
-          if (birth.error) fail(400, birth.error);
-          await userRef(decoded.uid).update({ birthDate: birth.iso, ageConfirmed: true });
-        } else if (ageOk) {
-          await userRef(decoded.uid).update({ ageConfirmed: true });
-        } else {
-          fail(400, 'birth_required');
-        }
-        userCache.del(decoded.uid);
-      }
-      if ((u.terms && u.terms.version) !== TERMS_VERSION) {
-        if (!accepted) fail(409, 'terms_update');
-        await userRef(decoded.uid).update({ terms: { version: TERMS_VERSION, at: Date.now() } });
-        userCache.del(decoded.uid);
-      }
-    }
-    const cookie = await auth.createSessionCookie(idToken(b), { expiresIn: SESSION_MS });
-    res.cookie(COOKIE, cookie, { ...cookieOpts(), maxAge: SESSION_MS });
-    res.json({ ok: true, isNew });
-  })
-);
-
-app.post(
-  '/api/auth/cancel',
-  limiter(10 * 60000, 20),
-  wrap(async (req, res) => {
-    let decoded;
-    try {
-      decoded = await auth.verifyIdToken(idToken(body(req)));
-    } catch (e) {
-      if (e instanceof HttpError) throw e;
-      fail(401, 'invalid_token');
-    }
-    const s = await userRef(decoded.uid).get();
-    if (!s.exists) await auth.deleteUser(decoded.uid).catch(() => {});
-    res.json({ ok: true });
-  })
-);
-
-app.post('/api/auth/logout', (req, res) => {
-  clearCookie(res);
-  res.json({ ok: true });
-});
-
 // Inscription en 15 secondes : pseudo + code secret (4 à 6 chiffres), sans Google ni email.
 app.post(
   '/api/auth/pin/register',
@@ -735,6 +689,10 @@ app.post(
     const uname = normUsername(b.username);
     if (!USERNAME_RE.test(uname) || RESERVED.has(uname)) fail(400, 'username_invalid');
     const pin = checkPin(b.pin);
+    const birth = validateBirth(b.birthDate || '');
+    if (birth.error) fail(400, birth.error);
+    const g = validateGender(b.gender);
+    if (g.error) fail(400, g.error);
     const taken = await db.doc('usernames/' + uname).get();
     if (taken.exists) fail(409, 'username_taken');
 
@@ -745,7 +703,8 @@ app.post(
       const created = await createProfile(
         { uid, name: uname, firebase: { sign_in_provider: 'pin' } },
         { username: uname, confirmAge: true },
-        '',
+        birth.iso,
+        g.gender,
         cred
       );
       if (!created) fail(500, 'server_error');
@@ -760,7 +719,6 @@ app.post(
     try {
       cookie = await mintSession(uid);
     } catch (e) {
-      // Le compte existe : l'utilisateur peut se connecter avec son pseudo et son code.
       console.error('[pin] session apres inscription:', e && e.message);
       fail(502, 'account_created_login');
     }
@@ -782,7 +740,6 @@ app.post(
     const uid = String(us.data().uid || '');
     if (!UID_RE.test(uid)) fail(401, 'bad_credentials');
 
-    // Après 5 mauvais codes, ce pseudo est bloqué 15 minutes.
     const cref = db.doc('credentials/' + uid);
     const result = await db.runTransaction(async (tx) => {
       const cs = await tx.get(cref);
@@ -814,6 +771,18 @@ app.post(
   })
 );
 
+// Accepter les conditions d'utilisation (version TERMS_VERSION).
+app.post(
+  '/api/me/terms',
+  limiter(60000, 30),
+  requireAuth,
+  wrap(async (req, res) => {
+    await userRef(req.user.uid).update({ terms: { version: TERMS_VERSION, at: Date.now() } });
+    userCache.del(req.user.uid);
+    res.json({ ok: true });
+  })
+);
+
 app.get('/api/me', limiter(60000, 240), requireAuth, (req, res) => res.json(meView(req.user)));
 
 app.patch(
@@ -822,11 +791,29 @@ app.patch(
   requireAuth,
   byUser(3600000, 20),
   wrap(async (req, res) => {
-    const dn = line(body(req).displayName, 2, 40, 'display_name_invalid');
+    const b = body(req);
     const u = req.user;
+    const updates = {};
+    if (typeof b.displayName === 'string') {
+      const dn = line(b.displayName, 2, 40, 'display_name_invalid');
+      updates.displayName = dn;
+    }
+    if (typeof b.birthDate === 'string' && b.birthDate.trim()) {
+      const birth = validateBirth(b.birthDate);
+      if (birth.error) fail(400, birth.error);
+      updates.birthDate = birth.iso;
+      updates.ageConfirmed = true;
+    }
+    if (typeof b.gender === 'string') {
+      const g = validateGender(b.gender);
+      if (g.error) fail(400, g.error);
+      updates.gender = g.gender;
+    }
+    if (Object.keys(updates).length === 0) return res.json({ ok: true });
     const batch = db.batch();
-    batch.update(userRef(u.uid), { displayName: dn });
-    batch.update(db.doc('usernames/' + u.username), { displayName: dn });
+    batch.update(userRef(u.uid), updates);
+    if (updates.displayName) batch.update(db.doc('usernames/' + u.username), { displayName: updates.displayName });
+    if (updates.gender) batch.update(db.doc('usernames/' + u.username), { gender: updates.gender });
     await batch.commit();
     userCache.del(u.uid);
     profileCache.del(u.username);
@@ -1100,6 +1087,8 @@ app.get(
   })
 );
 
+// Quiz public : le créateur conserve les bonnes réponses. Elles ne sont JAMAIS
+// envoyées à celui qui répond.
 app.get(
   '/api/public/quizzes/:id',
   limiter(60000, 60),
@@ -1117,6 +1106,8 @@ app.get(
   })
 );
 
+// Soumission des réponses : le score se calcule côté serveur et n'est jamais
+// renvoyé à celui qui répond. Il reçoit seulement un accusé de réception.
 app.post(
   '/api/public/quizzes/:id/answers',
   limiter(10 * 60000, 120),
@@ -1148,12 +1139,97 @@ app.post(
       if (lim.answersPerQuiz !== null && (qs.data().answers || 0) >= lim.answersPerQuiz) return 'full';
       tx.create(rref, { nickname: nick, score, total: n, at: Date.now(), from: fp });
       tx.update(qref, { answers: FieldValue.increment(1) });
+      tx.set(qref.collection('resultRequests').doc(fp), { nickname, score, total, requestedAt: Date.now(), published: false }, { merge: true });
       return 'ok';
     });
     if (out === 'gone') fail(404, 'not_found');
     if (out === 'full') fail(403, 'quiz_full');
     bump('answers');
-    return res.json({ score, total: n, correct: z.questions.map((q) => q.correct) });
+    // Aucun score, aucun total, aucune bonne réponse n'est renvoyé.
+    return res.json({ ok: true });
+  })
+);
+
+// Demande de résultats par celui qui a répondu (anonyme, identifié par empreinte d'appareil).
+app.post(
+  '/api/public/quizzes/:id/result-request',
+  limiter(10 * 60000, 10),
+  limiter(10 * 60000, 3, (req) => getIp(req) + '|' + String(req.params.id).slice(0, 20)),
+  wrap(async (req, res) => {
+    const id = req.params.id;
+    if (!ID_RE.test(id)) fail(404, 'not_found');
+    const z = await getQuiz(id);
+    if (!z || !z.active) fail(404, 'not_found');
+    const fp = fingerprint(req);
+    const dref = db.collection('quizzes').doc(id).collection('resultRequests').doc(fp);
+    const s = await dref.get();
+    if (!s.exists) fail(404, 'not_found');
+    return res.json({ ok: true, hasScore: s.data().score !== undefined });
+  })
+);
+
+// Résultat publié pour celui qui a répondu (anonyme, identifié par empreinte d'appareil).
+app.get(
+  '/api/public/quizzes/:id/result-published',
+  limiter(10 * 60000, 20),
+  wrap(async (req, res) => {
+    const id = req.params.id;
+    if (!ID_RE.test(id)) fail(404, 'not_found');
+    const fp = fingerprint(req);
+    const s = await db.collection('quizzes').doc(id).collection('resultRequests').doc(fp).get();
+    if (!s.exists) return res.json({ published: false });
+    const d = s.data();
+    return res.json({ published: !!d.published, score: d.score, total: d.total, nickname: d.nickname });
+  })
+);
+
+// Liste des demandes de résultats pour le créateur du quiz.
+app.get(
+  '/api/quizzes/:id/result-requests',
+  limiter(60000, 30),
+  requireAuth,
+  wrap(async (req, res) => {
+    const id = req.params.id;
+    if (!ID_RE.test(id)) fail(404, 'not_found');
+    const qref = db.collection('quizzes').doc(id);
+    const qs = await qref.get();
+    if (!qs.exists || qs.data().ownerUid !== req.user.uid) fail(404, 'not_found');
+    const snap = await qref.collection('resultRequests').get();
+    res.json({
+      items: snap.docs.map((d) => {
+        const x = d.data();
+        return { id: d.id, nickname: x.nickname, score: x.score, total: x.total, requestedAt: x.requestedAt, published: !!x.published, publishedAt: x.publishedAt };
+      })
+    });
+  })
+);
+
+// Publier les résultats (créateur du quiz uniquement).
+app.post(
+  '/api/quizzes/:id/publish-results',
+  limiter(60000, 10),
+  requireAuth,
+  wrap(async (req, res) => {
+    const id = req.params.id;
+    if (!ID_RE.test(id)) fail(404, 'not_found');
+    const qref = db.collection('quizzes').doc(id);
+    const qs = await qref.get();
+    if (!qs.exists || qs.data().ownerUid !== req.user.uid) fail(404, 'not_found');
+    const b = body(req);
+    const target = typeof b.targetId === 'string' ? b.targetId : '';
+    const snap = await qref.collection('resultRequests').get();
+    const now = Date.now();
+    let count = 0;
+    const batch = db.batch();
+    snap.docs.forEach((d) => {
+      const x = d.data();
+      if (x.published) return;
+      if (target && d.id !== target) return;
+      batch.update(d.ref, { published: true, publishedAt: now });
+      count += 1;
+    });
+    if (count > 0) await batch.commit();
+    return res.json({ ok: true, published: count });
   })
 );
 
@@ -1215,11 +1291,9 @@ app.post(
     const relative = url.startsWith('/') && !url.startsWith('//');
     if (url.length > 300 || /\s/.test(url) || !(relative || /^https:\/\/\S+$/i.test(url))) fail(400, 'notify_invalid');
     const payload = JSON.stringify({ title, body: text, url, tag: 'lisolo-' + Date.now() });
-    // 1) Enregistre la notification : c'est elle qui alimente la cloche + le compteur dans l'app
     const annRef = db.collection('announcements').doc();
     await annRef.set({ title, body: text, url, createdAt: Date.now() });
     annCache.del('list');
-    // 2) Envoie ensuite la notification push (si les clés VAPID sont configurées)
     let sent = 0;
     let failed = 0;
     let removed = 0;
@@ -1349,12 +1423,10 @@ app.get(
 );
 
 const AGE_BUCKETS = [
-  { label: '13–17 ans', min: 13, max: 17 },
+  { label: 'moins de 18', min: 13, max: 17 },
   { label: '18–24 ans', min: 18, max: 24 },
   { label: '25–34 ans', min: 25, max: 34 },
-  { label: '35–44 ans', min: 35, max: 44 },
-  { label: '45–54 ans', min: 45, max: 54 },
-  { label: '55 ans et +', min: 55, max: MAX_AGE },
+  { label: '35 ans et +', min: 35, max: MAX_AGE },
 ];
 
 async function collectAges() {
@@ -1438,6 +1510,8 @@ app.get(
         displayName: x.displayName,
         username: x.username,
         age: ageFromBirth(x.birthDate),
+        ageBucket: ageBucket(ageFromBirth(x.birthDate)),
+        gender: x.gender || '',
         plan: isPremium(x) ? 'premium' : 'free',
         planExpiresAt: x.planExpiresAt || 0,
         createdAt: x.createdAt,
@@ -1522,10 +1596,17 @@ app.delete(
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
-for (const name of ['index', 'login', 'app', 'admin', 'legal']) {
-  const paths = name === 'index' ? ['/', '/index', '/index.html'] : ['/' + name, '/' + name + '.html'];
-  app.get(paths, (req, res) => sendPage(res, name, name === 'index' || name === 'app' ? defaultMeta(req) : null));
-}
+// Pages publiques
+app.get(['/', '/index', '/index.html'], (req, res) => sendPage(res, 'index', defaultMeta(req)));
+app.get('/login', (req, res) => sendPage(res, 'login', null));
+app.get('/login.html', (req, res) => res.redirect(301, '/login'));
+app.get('/app', (req, res) => sendPage(res, 'app', defaultMeta(req)));
+app.get('/app.html', (req, res) => res.redirect(301, '/app'));
+app.get('/legal', (req, res) => sendPage(res, 'legal', null));
+app.get('/legal.html', (req, res) => res.redirect(301, '/legal'));
+
+// Page admin : UNIQUEMENT derrière requireAdminPage. Répond 404 à tout autre visiteur.
+app.get(['/admin', '/admin.html', '/Admin', '/ADMIN', '/ADMIN.HTML', '/admin/'], ...requireAdminPage, (req, res) => sendPage(res, 'admin', null));
 
 app.get(
   '/u/:username',
