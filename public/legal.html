@@ -98,7 +98,26 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
 .pl li{font-size:15px}
 .foot{margin-top:30px;text-align:center;color:var(--mut);font-weight:600;font-size:14px}
 .foot a{margin:0 8px}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto}}
+
+/* ---------- Validation des conditions ---------- */
+.validate-bar{position:sticky;top:calc(var(--st) + 10px);z-index:50;background:#fff;border-bottom:1.5px solid var(--line);padding:14px 16px;display:none;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 8px 24px rgba(27,18,13,.08)}
+.validate-bar.show{display:flex}
+.validate-box{display:flex;align-items:center;gap:10px;flex:1}
+.validate-box input{width:18px;height:18px;flex:none;accent-color:var(--o)}
+.validate-box label{font-size:14px;color:var(--mut);font-weight:600;line-height:1.4;cursor:pointer}
+.validate-box label b{color:var(--ink)}
+.btn-validate{height:48px;border-radius:13px;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;min-width:210px;transition:background .2s,box-shadow .2s,opacity .2s,transform .15s}
+.btn-validate:enabled{background:var(--o);color:#fff;box-shadow:0 10px 22px rgba(248,90,3,.32)}
+.btn-validate:enabled:hover{background:var(--o2);transform:translateY(-1px)}
+.btn-validate:disabled{opacity:.55;background:var(--line);color:var(--mut);cursor:not-allowed;box-shadow:none}
+
+.scroll-spy{height:1px;position:relative}
+.scroll-spy::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:transparent}
+
+@media(min-width:960px){
+  .validate-bar{position:fixed;top:calc(var(--st) + 10px);left:50%;transform:translateX(-50%);max-width:1040px;width:100%;border-radius:0 0 20px 20px;padding:16px 20px;border-bottom-left-radius:20px;border-bottom-right-radius:20px;border-bottom:0}
+}
 </style>
 </head>
 <body>
@@ -121,7 +140,7 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
     </div>
     <h1>Tes droits et nos règles, en clair.</h1>
     <p class="l">Voici les conditions d’utilisation de Lisolo et la manière dont nous protégeons tes données.</p>
-    <div class="meta"><span class="pill">Mise à jour : 6 novembre 2026</span><span class="pill" id="ver" hidden></span></div>
+    <div class="meta"><span class="pill">Mise à jour : 27 novembre 2026</span><span class="pill" id="ver" hidden></span></div>
   </div>
 </header>
 
@@ -149,19 +168,20 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
 
         <section class="sec" id="c-objet">
           <h3><span class="n">1</span>Objet</h3>
-          <p>Lisolo est un service en ligne, installable comme une application, qui permet de <strong>recevoir des messages anonymes</strong> et de <strong>créer des quiz</strong> à partager. Il est édité par <strong>OptiSite Digital</strong>, à Kinshasa, en République démocratique du Congo.</p>
+          <p>Lisolo est un service en ligne, installable comme une application, qui permet de <strong>recevoir des messages anonymes</strong> et de <strong>créer des quiz</strong> à partager. Il inclut une fonction <strong>Match</strong> pour entrer en contact avec d’autres utilisateurs. Lisolo est édité par <strong>OptiSite Digital</strong>, à Kinshasa, en République démocratique du Congo.</p>
           <p>En créant un compte ou en utilisant Lisolo, tu acceptes les présentes conditions et la politique de confidentialité.</p>
         </section>
 
         <section class="sec" id="c-age">
           <h3><span class="n">2</span>Qui peut utiliser Lisolo</h3>
-          <p>Tu dois avoir <strong>au moins 13 ans</strong>. Si tu as moins de 18 ans, tu confirmes avoir l’accord d’un parent ou d’un tuteur pour utiliser le service.</p>
+          <p>Tu dois avoir <strong>au moins 13 ans</strong>. La fonction <strong>Match</strong> est réservée aux personnes de <strong>18 ans et plus</strong>. Si tu as moins de 18 ans, tu confirmes avoir l’accord d’un parent ou d’un tuteur pour utiliser le service.</p>
         </section>
 
         <section class="sec" id="c-compte">
           <h3><span class="n">3</span>Ton compte</h3>
           <ul>
-            <li>Tu peux t’inscrire avec <strong>Google</strong> ou avec un <strong>email et un mot de passe</strong>. L’adresse email doit être vérifiée.</li>
+            <li>Tu t’inscris avec un <strong>pseudo</strong> et un <strong>code secret</strong>. Aucun email n’est requis.</li>
+            <li>Tu dois indiquer ton <strong>âge</strong> et ton <strong>sexe</strong> (Masculin / Féminin). Ces informations sont stockées en base et servent à calculer ta tranche d’âge pour l’admin et la fonction Match.</li>
             <li>Tu es responsable de tes identifiants et de tout ce qui se passe depuis ton compte. Un compte est personnel.</li>
             <li>Ton pseudo doit être unique, ne pas usurper l’identité de quelqu’un et ne pas être offensant. Tu peux le modifier une fois tous les 30 jours.</li>
             <li>Tu nous donnes des informations exactes et tu les gardes à jour.</li>
@@ -171,12 +191,18 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
         <section class="sec" id="c-service">
           <h3><span class="n">4</span>Messages anonymes et quiz</h3>
           <p>Quand tu partages ton lien, toute personne qui l’ouvre peut t’écrire sans créer de compte. Tu ne vois jamais l’identité de l’expéditeur, et ceux à qui tu écris ne savent pas que c’est toi. Un message contient au maximum 500 caractères.</p>
-          <p>Tu peux supprimer un message ou bloquer un expéditeur à tout moment. Les quiz que tu crées sont accessibles à toute personne qui a le lien. Les participants saisissent un prénom ou un pseudo et obtiennent un score.</p>
+          <p>Tu peux supprimer un message ou bloquer un expéditeur à tout moment. Les quiz que tu crées sont accessibles à toute personne qui a le lien. <strong>Celui qui répond à un quiz ne voit jamais les bonnes réponses, ni son score</strong> : seul le créateur du quiz les connaît.</p>
           <div class="note">L’anonymat protège les gens de la gêne, pas de la loi : il ne permet jamais de blesser quelqu’un.</div>
         </section>
 
+        <section class="sec" id="c-match">
+          <h3><span class="n">5</span>Fonction Match</h3>
+          <p>Le Match met en relation deux utilisateurs de sexe opposé et d’une tranche d’âge proche. Un numéro WhatsApp n’est échangé que si <strong>les deux personnes acceptent</strong>. Il n’est jamais affiché publiquement, jamais dans la liste admin, et visible uniquement par ta correspondance.</p>
+          <p>Tu peux <strong>Signaler</strong> ou <strong>Bloquer</strong> un utilisateur à tout moment.</p>
+        </section>
+
         <section class="sec" id="c-regles">
-          <h3><span class="n">5</span>Ce qui est interdit</h3>
+          <h3><span class="n">6</span>Ce qui est interdit</h3>
           <p>Il est interdit d’envoyer ou de publier sur Lisolo :</p>
           <ul>
             <li>des menaces, du harcèlement, de l’intimidation ou du chantage ;</li>
@@ -190,7 +216,7 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
         </section>
 
         <section class="sec" id="c-offres">
-          <h3><span class="n">6</span>Offres Gratuit et Premium</h3>
+          <h3><span class="n">7</span>Offres Gratuit et Premium</h3>
           <p>Lisolo est gratuit pour commencer, avec des limites. L’offre Premium les augmente ou les retire. Ces limites peuvent évoluer, et la version en vigueur est celle affichée dans l’application.</p>
           <div class="cmp">
             <div class="pl"><b>Gratuit</b><ul><li>30 messages reçus par mois</li><li>2 quiz actifs, 10 questions chacun</li><li>20 réponses par quiz</li><li>Historique des 7 derniers jours</li></ul></div>
@@ -201,40 +227,40 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
         </section>
 
         <section class="sec" id="c-moderation">
-          <h3><span class="n">7</span>Modération et sanctions</h3>
+          <h3><span class="n">8</span>Modération et sanctions</h3>
           <p>Nous pouvons supprimer un contenu, limiter ou suspendre un compte, parfois sans préavis, en cas de non-respect de ces règles. Tu peux nous signaler un abus en nous contactant.</p>
           <p>En cas d’infraction grave ou de demande légale d’une autorité compétente, nous pouvons coopérer dans la mesure permise par la loi, avec les informations techniques limitées dont nous disposons (voir la politique de confidentialité).</p>
         </section>
 
         <section class="sec" id="c-pi">
-          <h3><span class="n">8</span>Tes contenus et notre marque</h3>
+          <h3><span class="n">9</span>Tes contenus et notre marque</h3>
           <p>Tu restes propriétaire de ce que tu crées (quiz, textes). Tu nous accordes le droit gratuit et limité de les héberger et de les afficher pour faire fonctionner Lisolo.</p>
           <p>Le nom Lisolo, le logo et l’application nous appartiennent. Tu ne peux pas les copier ou les utiliser pour te présenter comme nous.</p>
         </section>
 
         <section class="sec" id="c-responsabilite">
-          <h3><span class="n">9</span>Disponibilité et responsabilité</h3>
+          <h3><span class="n">10</span>Disponibilité et responsabilité</h3>
           <p>Nous faisons de notre mieux pour que Lisolo fonctionne bien, mais le service est fourni « en l’état », sans garantie d’être toujours disponible ou sans erreur.</p>
           <p>Nous ne contrôlons pas à l’avance les messages envoyés par des tiers et nous ne sommes pas responsables de leur contenu. Nous les retirons lorsqu’ils nous sont signalés et qu’ils enfreignent ces règles. Notre responsabilité est limitée dans la mesure permise par la loi.</p>
         </section>
 
         <section class="sec" id="c-suppression">
-          <h3><span class="n">10</span>Supprimer ton compte</h3>
+          <h3><span class="n">11</span>Supprimer ton compte</h3>
           <p>Tu peux supprimer ton compte à tout moment depuis <strong>Profil, puis Supprimer mon compte</strong>. Tes données sont alors effacées comme expliqué dans la politique de confidentialité. Une période Premium restante n’est pas remboursée, sauf obligation légale.</p>
         </section>
 
         <section class="sec" id="c-modifs">
-          <h3><span class="n">11</span>Changements de ces conditions</h3>
+          <h3><span class="n">12</span>Changements de ces conditions</h3>
           <p>Nous pouvons modifier ces conditions. Chaque version porte un numéro. Si le changement est important, nous te demanderons de les accepter à nouveau pour continuer à utiliser Lisolo.</p>
         </section>
 
         <section class="sec" id="c-droit">
-          <h3><span class="n">12</span>Droit applicable</h3>
+          <h3><span class="n">13</span>Droit applicable</h3>
           <p>Ces conditions sont régies par le droit applicable en République démocratique du Congo. En cas de désaccord, nous cherchons d’abord une solution à l’amiable. À défaut, les juridictions compétentes de Kinshasa pourront être saisies.</p>
         </section>
 
         <section class="sec" id="c-contact">
-          <h3><span class="n">13</span>Nous contacter</h3>
+          <h3><span class="n">14</span>Nous contacter</h3>
           <p>Pour une question, un signalement ou un problème de paiement : <span class="contact"></span></p>
         </section>
       </article>
@@ -251,10 +277,11 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
         <section class="sec" id="p-donnees">
           <h3><span class="n">2</span>Les données que nous collectons</h3>
           <ul>
-            <li><strong>Ton compte :</strong> adresse email, nom affiché, pseudo, et photo de profil si tu te connectes avec Google. Ton mot de passe est géré par Firebase Authentication (Google) : nous n’y avons pas accès.</li>
+            <li><strong>Ton compte :</strong> pseudo, âge, sexe (Masculin / Féminin), date de naissance, nom affiché. Aucun email n’est requis pour les comptes pseudo + code.</li>
             <li><strong>Ce que tu reçois et crées :</strong> les messages anonymes que tu reçois, tes quiz, et les réponses des participants (prénom ou pseudo saisi, score).</li>
             <li><strong>Une empreinte technique :</strong> avec chaque message envoyé ou réponse à un quiz, nous enregistrons une suite de caractères calculée à partir de l’adresse IP, du navigateur et d’un identifiant d’appareil. Elle ne révèle pas l’identité de la personne et n’est jamais montrée au destinataire. Elle sert uniquement à <strong>bloquer un expéditeur abusif</strong> et à limiter le spam.</li>
             <li><strong>Tes paiements :</strong> la référence et le statut d’un paiement Premium. Le paiement lui-même est traité par SasPay. Nous ne stockons pas les identifiants ni le code secret de ton compte Mobile Money.</li>
+            <li><strong>Numéro WhatsApp (Match uniquement) :</strong> stocké côté serveur seulement, jamais affiché publiquement ni dans la liste admin. Il n’est visible que par ta correspondance, et seulement si tu y consens explicitement.</li>
             <li><strong>Des compteurs globaux :</strong> nombre d’inscriptions, de messages, de quiz par jour, sans lien avec une personne précise.</li>
           </ul>
         </section>
@@ -265,6 +292,7 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
             <li>Faire fonctionner Lisolo : te connecter, afficher tes messages et tes quiz.</li>
             <li>Protéger le service et les personnes : limiter les abus, bloquer les expéditeurs, appliquer les règles.</li>
             <li>Gérer le Premium : activer et suivre ton abonnement.</li>
+            <li>Faire fonctionner la fonction Match : mise en relation, échange de numéro avec consentement.</li>
             <li>Mesurer l’usage de façon globale pour améliorer le service.</li>
             <li>Respecter nos obligations légales.</li>
           </ul>
@@ -298,6 +326,7 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
             <li>Avec l’offre gratuite, tu ne vois que les messages des 7 derniers jours. Les plus anciens restent stockés, invisibles, jusqu’à ton passage au Premium ou la suppression de ton compte.</li>
             <li>Si tu supprimes ton compte, ton profil, tes messages, tes quiz et leurs résultats sont effacés, avec les empreintes associées.</li>
             <li>Les références de paiement peuvent être conservées le temps nécessaire à nos obligations comptables et légales.</li>
+            <li>Le numéro WhatsApp d’une correspondance est conservé tant que le lien est actif, puis supprimé à ta demande ou à la suppression du compte.</li>
           </ul>
         </section>
 
@@ -313,12 +342,12 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
 
         <section class="sec" id="p-securite">
           <h3><span class="n">8</span>Sécurité</h3>
-          <p>Les échanges sont chiffrés (HTTPS), la session est protégée par un cookie inaccessible au code de la page, l’accès aux données est restreint et le service limite les abus. Aucune méthode n’est parfaitement sûre : choisis un mot de passe solide et ne le partage pas.</p>
+          <p>Les échanges sont chiffrés (HTTPS), la session est protégée par un cookie inaccessible au code de la page, l’accès aux données est restreint et le service limite les abus. Aucune méthode n’est parfaitement sûre : choisis un code secret solide et ne le partage pas.</p>
         </section>
 
         <section class="sec" id="p-mineurs">
           <h3><span class="n">9</span>Mineurs</h3>
-          <p>Lisolo est réservé aux personnes de 13 ans et plus. Si tu penses qu’un enfant plus jeune a créé un compte, contacte-nous et nous le supprimerons.</p>
+          <p>Lisolo est réservé aux personnes de 13 ans et plus. La fonction Match est réservée aux 18 ans et plus. Si tu penses qu’un enfant plus jeune a créé un compte, contacte-nous et nous le supprimerons.</p>
         </section>
 
         <section class="sec" id="p-modifs">
@@ -332,24 +361,39 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
         </section>
       </article>
 
-      <p class="foot"><a href="/">Accueil</a><a href="/login">Connexion</a><a href="/login#signup">Créer un compte</a></p>
+      <div id="endMarker" class="scroll-spy"></div>
     </div>
   </div>
 </main>
+
+<nav class="validate-bar" id="validateBar" hidden>
+  <div class="validate-box">
+    <input type="checkbox" id="termsCheck">
+    <label for="termsCheck"><b>J’ai lu les conditions jusqu’en bas et j’accepte.</b></label>
+  </div>
+  <button class="btn-validate" id="btnValidate" disabled>Je valide et j’ai lu les conditions</button>
+</nav>
+
+<p class="foot"><a href="/">Accueil</a><a href="/login">Connexion</a><a href="/login#signup">Créer un compte</a></p>
 
 <script>
 (function () {
   'use strict';
 
-  var CONTACT_EMAIL = '';
-
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var CONTACT_EMAIL = '';
+
+  var bar = $('#validateBar');
+  var check = $('#termsCheck');
+  var btn = $('#btnValidate');
+  var endMarker = $('#endMarker');
   var docs = { conditions: $('#conditions'), confidentialite: $('#confidentialite') };
-  var titles = { conditions: 'Conditions d’utilisation', confidentialite: 'Politique de confidentialité' };
   var tabs = $$('.tab');
   var toc = $('#toc');
-  var spy = null;
+  var titles = { conditions: 'Conditions d’utilisation', confidentialite: 'Politique de confidentialité' };
+  var scrolledToEnd = false;
 
   $$('.contact').forEach(function (el) {
     if (CONTACT_EMAIL) {
@@ -373,34 +417,14 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
 
   function buildToc(name) {
     toc.textContent = '';
-    if (spy) { spy.disconnect(); spy = null; }
     var secs = $$('.sec', docs[name]);
-    var links = {};
     secs.forEach(function (s) {
       var a = document.createElement('a');
       a.href = '#' + s.id;
       var t = s.querySelector('h3');
       a.textContent = t ? t.textContent.replace(/^\d+/, '') : s.id;
       toc.appendChild(a);
-      links[s.id] = a;
     });
-    if (!('IntersectionObserver' in window)) return;
-    spy = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        Object.keys(links).forEach(function (k) { links[k].classList.remove('on'); });
-        var l = links[en.target.id];
-        if (l) {
-          l.classList.add('on');
-          if (window.matchMedia('(max-width: 959px)').matches && l.scrollIntoView) {
-            var box = toc.getBoundingClientRect();
-            var r = l.getBoundingClientRect();
-            toc.scrollLeft += r.left - box.left - 16;
-          }
-        }
-      });
-    }, { rootMargin: '-25% 0px -65% 0px' });
-    secs.forEach(function (s) { spy.observe(s); });
   }
 
   function show(name) {
@@ -414,10 +438,14 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
     document.title = titles[name] + ' – Lisolo';
     buildToc(name);
     reveal();
+    // Réinitialiser la validation quand on change de document
+    scrolledToEnd = name === 'conditions' ? scrolledToEnd : false;
+    updateValidate();
   }
 
   function reveal() {
-    var secs = $$('.sec').filter(function (s) { return !s.closest('[hidden]'); });
+    var activeDoc = docs[conditionsDoc()];
+    var secs = $$('.sec', activeDoc);
     if (!('IntersectionObserver' in window)) { secs.forEach(function (s) { s.classList.add('in'); }); return; }
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
@@ -426,6 +454,53 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
     }, { threshold: 0.08, rootMargin: '0px 0px -5% 0px' });
     secs.forEach(function (s) { if (!s.classList.contains('in')) io.observe(s); });
   }
+  function conditionsDoc() { return docFromHash(); }
+
+  function updateValidate() {
+    // Le bouton s'active si : défilement jusqu'au bas ET case cochée
+    var ok = scrolledToEnd && check.checked;
+    btn.disabled = !ok;
+  }
+
+  function onScroll() {
+    if (!endMarker) return;
+    var rect = endMarker.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    if (rect.top <= vh + 10) {
+      if (!scrolledToEnd) { scrolledToEnd = true; updateValidate(); }
+    } else {
+      scrolledToEnd = false;
+      updateValidate();
+    }
+  }
+
+  check.addEventListener('change', updateValidate);
+  btn.addEventListener('click', async function () {
+    if (btn.disabled) return;
+    btn.classList.add('loading');
+    btn.disabled = true;
+    try {
+      var res = await fetch('/api/me/terms', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo' },
+        body: JSON.stringify({})
+      });
+      if (!res.ok) {
+        var data = null;
+        try { data = await res.json(); } catch (e) {}
+        throw new Error((data && data.error) || 'server_error');
+      }
+      // Rediriger vers l'app après acceptation
+      var next = '/app';
+      try { var qs = new URLSearchParams(location.search); if (qs.get('next')) next = qs.get('next'); } catch (e) {}
+      location.replace(next);
+    } catch (e) {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+      alert('Impossible d’enregistrer l’acceptation. Réessaie.');
+    }
+  });
 
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
@@ -445,6 +520,9 @@ html.rdy .sec:not(.in){opacity:0;transform:translateY(24px)}
       }
     } catch (err) {}
   });
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
 
   document.documentElement.classList.add('rdy');
   show(docFromHash());
