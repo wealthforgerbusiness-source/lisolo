@@ -549,13 +549,6 @@ const requireAuth = wrap(async (req, res, next) => {
   next();
 });
 
-// Page admin : 404 (page introuvable) si l'utilisateur n'est pas l'admin.
-const requireAdminPage = [
-  requireAuth,
-  (req, res, next) =>
-    ADMIN_EMAILS.has(String(req.user.email).toLowerCase()) ? next() : res.status(404).type('text').send('Page introuvable'),
-];
-
 // Session admin dédiée (cookie lisolo_admin_session, vérifiée côté serveur).
 // CSRF double-submit : sur les mutations, le header X-Admin-Token doit égaler le cookie admin.
 const requireAdminSession = wrap(async (req, res, next) => {
