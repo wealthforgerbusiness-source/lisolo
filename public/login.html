@@ -57,6 +57,7 @@ a{color:var(--o2);font-weight:700}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--tint);border-radius:var(--r);padding:5px;margin-top:18px}
 .seg button{height:42px;border-radius:10px;font-weight:800;font-size:14.5px;color:var(--mut);transition:background .2s,color .2s,box-shadow .2s}
 .seg button[aria-selected="true"]{background:#fff;color:var(--o2);box-shadow:0 2px 8px rgba(27,18,13,.1)}
+.seg button[aria-checked="true"]{background:#fff;color:var(--o2);box-shadow:0 2px 8px rgba(27,18,13,.1)}
 
 .pf{display:flex;flex-direction:column;gap:14px}
 #pinForm{margin-top:18px}
@@ -172,14 +173,17 @@ a{color:var(--o2);font-weight:700}
           <div class="hint" id="pseudoHint"></div>
           <div class="variants" id="pseudoVariants" hidden></div>
         </div>
-        <div class="fld">
+
+        <!-- Champs uniquement à l'inscription -->
+        <div class="fld reg-only" id="regOnlyFields">
           <label for="age">Âge</label>
           <div class="inp">
             <input id="age" name="age" type="number" inputmode="numeric" min="13" max="110" placeholder="Ton âge" autocomplete="off">
           </div>
           <div class="hint" id="ageHint"></div>
         </div>
-        <div class="fld">
+
+        <div class="fld reg-only">
           <label>Sexe</label>
           <div class="seg" role="radiogroup" aria-label="Sexe">
             <button type="button" role="radio" id="sexM" aria-checked="false">Masculin</button>
@@ -187,6 +191,7 @@ a{color:var(--o2);font-weight:700}
           </div>
           <div class="hint" id="sexHint"></div>
         </div>
+
         <div class="fld">
           <label for="pin">Code secret (4 à 6 chiffres)</label>
           <div class="inp pin-wrap">
@@ -195,10 +200,13 @@ a{color:var(--o2);font-weight:700}
           </div>
           <div class="hint" id="pinHint"></div>
         </div>
-        <div class="terms-row">
+
+        <!-- Conditions uniquement à l'inscription -->
+        <div class="terms-row reg-only">
           <input type="checkbox" id="termsAgree">
-          <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">conditions d’utilisation</a>.</label>
+          <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">Conditions Générales d’Utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">Politique de Confidentialité</a>.</label>
         </div>
+
         <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
       </form>
 
@@ -312,7 +320,12 @@ function clearMsg() {
 }
 
 function syncGates() {
-  submitBtn.disabled = busy || !termsCb.checked || !selectedSex || !/^\d{4,6}$/.test(pinEl.value) || pseudoEl.dataset.available !== 'true';
+  submitBtn.disabled = busy;
+  if (mode === 'register') {
+    submitBtn.disabled = submitBtn.disabled || !termsCb.checked || !selectedSex || !/^\d{4,6}$/.test(pinEl.value) || pseudoEl.dataset.available !== 'true';
+  } else {
+    submitBtn.disabled = submitBtn.disabled || !/^\d{4,6}$/.test(pinEl.value);
+  }
 }
 
 function run(btn, fn) {
@@ -358,6 +371,10 @@ function setMode(m) {
   $('#pseudoHint').textContent = '';
   $('#pseudoHint').className = 'hint';
   $('#pseudoVariants').hidden = true;
+
+  // Afficher/masquer les champs réservés à l'inscription
+  $$('#regOnlyFields, .reg-only').forEach(el => el.hidden = !reg);
+  syncGates();
   clearMsg();
 }
 
@@ -369,6 +386,7 @@ function celebrate() {
 }
 
 // ---------- Pseudo + code ----------
+const $$ = (s) => document.querySelectorAll(s);
 const normPseudo = (v) => String(v || '').trim().toLowerCase().replace(/^@/, '');
 
 function sanitizePseudo(v) {
@@ -411,7 +429,6 @@ function checkPseudoAvailability(v) {
         vb.textContent = cand;
         const ic = document.createElement('span');
         ic.className = 'ic';
-        // flèche simple en CSS (pas de SVG supplémentaire pour rester léger)
         vb.appendChild(ic);
         vb.addEventListener('click', () => { pseudoEl.value = cand; pseudoEl.dispatchEvent(new Event('input')); });
         variantsBox.appendChild(vb);
@@ -437,7 +454,7 @@ function checkPseudoAvailability(v) {
 pseudoEl.addEventListener('input', (e) => {
   const v = sanitizePseudo(e.target.value);
   if (v !== e.target.value) e.target.value = v;
-  checkPseudoAvailability(v);
+  if (mode === 'register') checkPseudoAvailability(v);
 });
 
 ageEl.addEventListener('input', (e) => {
@@ -488,18 +505,26 @@ form.addEventListener('submit', (ev) => {
   clearMsg();
   const username = normPseudo(pseudoEl.value);
   const pin = pinEl.value;
-  const age = Number(ageEl.value);
-  const birth = age ? (new Date().getFullYear() - age) + '-01-01' : '';
   if (!PSEUDO_RE.test(username)) return showMsg(TEXT.username_invalid);
-  if (pseudoEl.dataset.available !== 'true') return showMsg(TEXT.username_taken);
-  if (!birth || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
-  if (!selectedSex) return showMsg(TEXT.gender_invalid);
   if (!/^\d{4,6}$/.test(pin)) return showMsg(TEXT.pin_invalid);
-  if (!termsCb.checked) return showMsg(TEXT.terms_required);
-  run(submitBtn, async () => {
-    await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birth, gender: selectedSex } });
-    celebrate();
-  });
+
+  if (mode === 'register') {
+    const age = Number(ageEl.value);
+    const birth = age ? (new Date().getFullYear() - age) + '-01-01' : '';
+    if (pseudoEl.dataset.available !== 'true') return showMsg(TEXT.username_taken);
+    if (!birth || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
+    if (!selectedSex) return showMsg(TEXT.gender_invalid);
+    if (!termsCb.checked) return showMsg(TEXT.terms_required);
+    run(submitBtn, async () => {
+      await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birth, gender: selectedSex } });
+      celebrate();
+    });
+  } else {
+    run(submitBtn, async () => {
+      await api('/api/auth/pin/login', { method: 'POST', body: { username, pin } });
+      celebrate();
+    });
+  }
 });
 
 // ---------- Démarrage ----------
