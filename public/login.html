@@ -224,6 +224,7 @@ a{color:var(--o2);font-weight:700}
 
 <script type="module">
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
 const PSEUDO_RE = /^[a-z0-9_]{3,20}$/;
 const NEXT_OK = /^\/(?:app|u\/[a-z0-9_]{3,20}|q\/[A-Za-z0-9]{20})$/;
 
@@ -328,7 +329,7 @@ function syncGates() {
   }
 }
 
-function run(btn, fn) {
+async function run(btn, fn) {
   busy = true;
   if (btn) btn.classList.add('loading');
   card.classList.add('is-busy');
@@ -386,7 +387,6 @@ function celebrate() {
 }
 
 // ---------- Pseudo + code ----------
-const $$ = (s) => document.querySelectorAll(s);
 const normPseudo = (v) => String(v || '').trim().toLowerCase().replace(/^@/, '');
 
 function sanitizePseudo(v) {
