@@ -91,13 +91,6 @@ a{color:var(--o2);font-weight:700}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 .fine{font-size:12.5px;color:var(--mut);line-height:1.5;text-align:center;margin-top:12px}
-.or{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:13px;font-weight:700;margin:18px 0 14px}
-.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-.g{height:52px;font-size:16px}
-.g .ic{width:22px;height:22px}
-.alt{display:flex;flex-direction:column;gap:10px}
-.alt .btn{text-decoration:none}
-
 .back{display:inline-block;margin-top:22px;font-size:14px;color:var(--mut);text-decoration:none}
 .back:hover{color:var(--o2)}
 
@@ -112,6 +105,17 @@ a{color:var(--o2);font-weight:700}
 .done p{font-size:22px;font-weight:800;opacity:0}
 .done.on p{animation:fadein .4s .8s forwards}
 @keyframes fadein{to{opacity:1}}
+
+/* Pseudo indisponible + variantes */
+.variants{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.variants .vbtn{display:flex;align-items:center;justify-content:space-between;height:44px;border-radius:12px;background:var(--tint);border:1px solid var(--tint2);color:var(--ink);font-weight:800;font-size:15px;padding:0 14px;transition:background .2s,transform .15s}
+.variants .vbtn:hover{background:var(--tint2);transform:translateX(6px)}
+.variants .vbtn .ic{width:18px;height:18px;color:var(--o)}
+
+.terms-row{display:flex;align-items:flex-start;gap:10px;margin-top:14px}
+.terms-row input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--o)}
+.terms-row label{font-size:13px;color:var(--mut);line-height:1.45;cursor:pointer}
+.terms-row a{color:var(--o2);text-decoration:underline;text-underline-offset:2px}
 
 @media(max-width:860px){
   .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
@@ -128,7 +132,6 @@ a{color:var(--o2);font-weight:700}
 </head>
 <body class="ready">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-google" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.874 2.6836-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.4673-.8059 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8591-3.0477.8591-2.3441 0-4.3282-1.5832-5.0359-3.7105H.9573v2.3318C2.4382 15.9832 5.4818 18 9 18z"/><path fill="#FBBC05" d="M3.9641 10.71c-.18-.54-.2823-1.1168-.2823-1.71s.1023-1.17.2823-1.71V4.9582H.9573A8.9965 8.9965 0 0 0 0 9c0 1.4523.3477 2.8268.9573 4.0418L3.9641 10.71z"/><path fill="#EA4335" d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.3459l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.9641 7.29C4.6718 5.1627 6.6559 3.5795 9 3.5795z"/></symbol>
 </svg>
 
 <main class="shell">
@@ -167,6 +170,22 @@ a{color:var(--o2);font-weight:700}
             <input id="pseudo" name="username" type="text" inputmode="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ton_pseudo" maxlength="20">
           </div>
           <div class="hint" id="pseudoHint"></div>
+          <div class="variants" id="pseudoVariants" hidden></div>
+        </div>
+        <div class="fld">
+          <label for="age">Âge</label>
+          <div class="inp">
+            <input id="age" name="age" type="number" inputmode="numeric" min="13" max="110" placeholder="Ton âge" autocomplete="off">
+          </div>
+          <div class="hint" id="ageHint"></div>
+        </div>
+        <div class="fld">
+          <label>Sexe</label>
+          <div class="seg" role="radiogroup" aria-label="Sexe">
+            <button type="button" role="radio" id="sexM" aria-checked="false">Masculin</button>
+            <button type="button" role="radio" id="sexF" aria-checked="false">Féminin</button>
+          </div>
+          <div class="hint" id="sexHint"></div>
         </div>
         <div class="fld">
           <label for="pin">Code secret (4 à 6 chiffres)</label>
@@ -176,20 +195,14 @@ a{color:var(--o2);font-weight:700}
           </div>
           <div class="hint" id="pinHint"></div>
         </div>
+        <div class="terms-row">
+          <input type="checkbox" id="termsAgree">
+          <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">conditions d’utilisation</a>.</label>
+        </div>
         <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
       </form>
 
-      <p class="fine" id="consent">En continuant, tu confirmes avoir au moins 13 ans et tu acceptes les <a href="/legal" target="_blank" rel="noopener">conditions d’utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
-
-      <div class="or"><span>ou</span></div>
-
-      <div class="pf" id="googleBlock">
-        <button class="btn sec g" type="button" id="googleBtn" disabled><svg class="ic"><use href="#i-google"/></svg><span id="googleLabel">Continuer avec Google</span></button>
-        <div class="alt" id="altWrap" hidden>
-          <a class="btn pri" id="openChrome" href="#" hidden>Ouvrir dans Chrome</a>
-          <button class="btn sec" type="button" id="copyLink">Copier le lien</button>
-        </div>
-      </div>
+      <p class="fine" id="consent">En créant ton compte, tu confirmes avoir au moins 13 ans.</p>
 
       <a class="back" href="/">Retour à l’accueil</a>
     </div>
@@ -205,16 +218,10 @@ a{color:var(--o2);font-weight:700}
 const $ = (s) => document.querySelector(s);
 const PSEUDO_RE = /^[a-z0-9_]{3,20}$/;
 const NEXT_OK = /^\/(?:app|u\/[a-z0-9_]{3,20}|q\/[A-Za-z0-9]{20})$/;
-const FB_VERSION = '10.14.1';
 
 const params = new URLSearchParams(location.search);
 const nextRaw = params.get('next') || '';
 const nextUrl = NEXT_OK.test(nextRaw) ? nextRaw : '/app';
-
-const ua = navigator.userAgent || '';
-// Facebook, Instagram, TikTok… : Google refuse la connexion dans ces navigateurs intégrés.
-// Le formulaire pseudo + code, lui, marche partout.
-const embedded = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Snapchat|TikTok|musical_ly|MicroMessenger|; wv\)/i.test(ua);
 
 const deviceId = (() => {
   try {
@@ -230,21 +237,9 @@ const deviceId = (() => {
 })();
 
 const TEXT = {
-  'auth/network-request-failed': 'Pas de connexion internet. Vérifie ton réseau.',
-  'auth/too-many-requests': 'Trop de tentatives. Réessaie dans quelques minutes.',
-  'auth/popup-blocked': 'Le navigateur a bloqué la fenêtre Google. Réessaie, ou utilise un pseudo et un code.',
-  'auth/account-exists-with-different-credential': 'Un compte existe déjà avec cet email. Réessaie avec Google.',
-  'auth/user-disabled': 'Ce compte est désactivé.',
-  'auth/unauthorized-domain': 'Google n’est pas disponible sur ce domaine. Utilise un pseudo et un code.',
-  'auth/operation-not-allowed': 'La connexion Google n’est pas activée. Utilise un pseudo et un code.',
-  'auth/web-storage-unsupported': 'Ton navigateur bloque le stockage nécessaire. Utilise un pseudo et un code.',
   terms_required: 'Tu dois accepter les conditions pour créer un compte.',
-  terms_update: 'Les conditions ont changé. Réessaie pour les accepter.',
-  email_not_verified: 'Ce compte Google n’a pas d’email vérifié. Essaie avec un autre compte.',
-  recent_login_required: 'Session expirée. Reconnecte-toi.',
-  banned: 'Ce compte a été suspendu.',
-  username_taken: 'Ce pseudo est déjà pris. Choisis-en un autre.',
   username_invalid: 'Pseudo invalide : 3 à 20 caractères, minuscules, chiffres et _.',
+  username_taken: 'Ce pseudo n’est pas disponible.',
   pin_invalid: 'Le code doit avoir 4 à 6 chiffres.',
   pin_weak: 'Code trop simple (1234, 0000…). Choisis-en un autre.',
   pin_locked: 'Trop d’essais. Réessaie dans 15 minutes.',
@@ -255,6 +250,11 @@ const TEXT = {
   forbidden: 'Requête refusée. Recharge la page.',
   invalid_token: 'Connexion invalide. Réessaie.',
   config_missing: 'Configuration manquante côté serveur.',
+  birth_required: 'L’âge est requis.',
+  birth_invalid: 'Date de naissance invalide.',
+  age_too_young: 'Tu dois avoir au moins 13 ans.',
+  gender_invalid: 'Merci de choisir Masculin ou Féminin.',
+  server_error: 'Une erreur est survenue. Réessaie.',
 };
 const explain = (e) => TEXT[(e && (e.code || e.message)) || ''] || 'Une erreur est survenue. Réessaie.';
 
@@ -285,13 +285,16 @@ const card = $('#card');
 const msgEl = $('#msg');
 const form = $('#pinForm');
 const pseudoEl = $('#pseudo');
+const ageEl = $('#age');
+const sexM = $('#sexM');
+const sexF = $('#sexF');
 const pinEl = $('#pin');
 const submitBtn = $('#submitBtn');
-const googleBtn = $('#googleBtn');
+const termsCb = $('#termsAgree');
 let busy = false;
-let fb = null;
-let fbPromise = null;
 let mode = 'register';
+let selectedSex = '';
+let pseudoTimer = null;
 
 function showMsg(text, kind) {
   msgEl.textContent = text;
@@ -309,12 +312,10 @@ function clearMsg() {
 }
 
 function syncGates() {
-  googleBtn.disabled = !fb || busy || embedded;
-  submitBtn.disabled = busy;
-  $('#googleLabel').textContent = embedded ? 'Google (indisponible ici)' : fb ? 'Continuer avec Google' : 'Google (chargement…)';
+  submitBtn.disabled = busy || !termsCb.checked || !selectedSex || !/^\d{4,6}$/.test(pinEl.value) || pseudoEl.dataset.available !== 'true';
 }
 
-async function run(btn, fn) {
+function run(btn, fn) {
   busy = true;
   if (btn) btn.classList.add('loading');
   card.classList.add('is-busy');
@@ -333,20 +334,12 @@ async function run(btn, fn) {
 
 function handleError(e) {
   const c = e && e.code;
-  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return;
-  if (c === 'recent_login_required' || c === 'invalid_token' || c === 'email_not_verified') signOutSafe();
   if (c === 'account_created_login') {
     setMode('login');
     showMsg(explain(e), 'info');
     return;
   }
   showMsg(explain(e));
-}
-
-async function signOutSafe() {
-  try {
-    if (fb) await fb.m.signOut(fb.auth);
-  } catch (e) {}
 }
 
 function setMode(m) {
@@ -360,10 +353,11 @@ function setMode(m) {
     : 'Entre ton pseudo et ton code secret.';
   submitBtn.textContent = reg ? 'Créer mon lien' : 'Me connecter';
   pinEl.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
-  $('#pinHint').textContent = reg ? 'Retiens bien ton code : sans Google, on ne peut pas le récupérer.' : '';
+  $('#pinHint').textContent = reg ? 'Retiens bien ton code : sans email, on ne peut pas le récupérer.' : '';
   $('#pinHint').className = 'hint';
   $('#pseudoHint').textContent = '';
   $('#pseudoHint').className = 'hint';
+  $('#pseudoVariants').hidden = true;
   clearMsg();
 }
 
@@ -377,26 +371,106 @@ function celebrate() {
 // ---------- Pseudo + code ----------
 const normPseudo = (v) => String(v || '').trim().toLowerCase().replace(/^@/, '');
 
-pseudoEl.addEventListener('input', (e) => {
-  const v = e.target.value.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 20);
-  if (v !== e.target.value) e.target.value = v;
+function sanitizePseudo(v) {
+  return v.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 20);
+}
+
+function checkPseudoAvailability(v) {
   const h = $('#pseudoHint');
-  if (mode !== 'register' || !v) {
-    h.textContent = '';
-    h.className = 'hint';
-  } else if (v.length < 3) {
+  const variantsBox = $('#pseudoVariants');
+  if (!v || v.length < 3) {
     h.textContent = 'Au moins 3 caractères.';
     h.className = 'hint';
-  } else {
-    h.textContent = 'Ton lien : ' + location.host + '/u/' + v;
-    h.className = 'hint ok';
+    variantsBox.hidden = true;
+    pseudoEl.dataset.available = 'false';
+    syncGates();
+    return;
   }
+  h.textContent = 'Vérification…';
+  h.className = 'hint';
+  variantsBox.hidden = true;
+  pseudoEl.dataset.available = 'pending';
+  syncGates();
+
+  clearTimeout(pseudoTimer);
+  pseudoTimer = setTimeout(async () => {
+    try {
+      await api('/api/public/u/' + encodeURIComponent(v));
+      // 200 => pseudo déjà pris
+      h.textContent = 'Ce pseudo n’est pas disponible.';
+      h.className = 'hint bad';
+      variantsBox.hidden = false;
+      variantsBox.textContent = '';
+      const base = v.replace(/[0-9]+$/, '');
+      for (let i = 1; i <= 3; i++) {
+        const cand = base + i;
+        if (!PSEUDO_RE.test(cand)) continue;
+        const vb = document.createElement('button');
+        vb.type = 'button';
+        vb.className = 'vbtn';
+        vb.textContent = cand;
+        const ic = document.createElement('span');
+        ic.className = 'ic';
+        // flèche simple en CSS (pas de SVG supplémentaire pour rester léger)
+        vb.appendChild(ic);
+        vb.addEventListener('click', () => { pseudoEl.value = cand; pseudoEl.dispatchEvent(new Event('input')); });
+        variantsBox.appendChild(vb);
+      }
+      pseudoEl.dataset.available = 'false';
+    } catch (e) {
+      if (e.status === 404) {
+        // disponible
+        h.textContent = 'Pseudo disponible.';
+        h.className = 'hint ok';
+        variantsBox.hidden = true;
+        pseudoEl.dataset.available = 'true';
+      } else {
+        h.textContent = 'Vérification impossible.';
+        h.className = 'hint';
+        pseudoEl.dataset.available = 'false';
+      }
+    }
+    syncGates();
+  }, 400);
+}
+
+pseudoEl.addEventListener('input', (e) => {
+  const v = sanitizePseudo(e.target.value);
+  if (v !== e.target.value) e.target.value = v;
+  checkPseudoAvailability(v);
 });
+
+ageEl.addEventListener('input', (e) => {
+  const v = e.target.value.replace(/\D/g, '').slice(0, 3);
+  if (v !== e.target.value) e.target.value = v;
+  const n = Number(v);
+  const h = $('#ageHint');
+  if (!v) { h.textContent = ''; h.className = 'hint'; return; }
+  if (n < 13) { h.textContent = 'Tu dois avoir au moins 13 ans.'; h.className = 'hint bad'; }
+  else if (n > 110) { h.textContent = 'Âge invalide.'; h.className = 'hint bad'; }
+  else { h.textContent = ''; h.className = 'hint'; }
+  syncGates();
+});
+
+function selectSex(el) {
+  selectedSex = el.id === 'sexM' ? 'masculin' : 'féminin';
+  sexM.setAttribute('aria-checked', String(el === sexM));
+  sexF.setAttribute('aria-checked', String(el === sexF));
+  $('#sexHint').textContent = '';
+  $('#sexHint').className = 'hint';
+  syncGates();
+}
+sexM.addEventListener('click', () => selectSex(sexM));
+sexF.addEventListener('click', () => selectSex(sexF));
 
 pinEl.addEventListener('input', (e) => {
   const v = e.target.value.replace(/\D/g, '').slice(0, 6);
   if (v !== e.target.value) e.target.value = v;
+  syncGates();
 });
+
+termsCb.addEventListener('change', syncGates);
+pinEl.addEventListener('input', syncGates);
 
 $('#eye').addEventListener('click', () => {
   const show = pinEl.type === 'password';
@@ -414,90 +488,18 @@ form.addEventListener('submit', (ev) => {
   clearMsg();
   const username = normPseudo(pseudoEl.value);
   const pin = pinEl.value;
+  const age = Number(ageEl.value);
+  const birth = age ? (new Date().getFullYear() - age) + '-01-01' : '';
   if (!PSEUDO_RE.test(username)) return showMsg(TEXT.username_invalid);
+  if (pseudoEl.dataset.available !== 'true') return showMsg(TEXT.username_taken);
+  if (!birth || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
+  if (!selectedSex) return showMsg(TEXT.gender_invalid);
   if (!/^\d{4,6}$/.test(pin)) return showMsg(TEXT.pin_invalid);
+  if (!termsCb.checked) return showMsg(TEXT.terms_required);
   run(submitBtn, async () => {
-    if (mode === 'register') {
-      await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true } });
-    } else {
-      await api('/api/auth/pin/login', { method: 'POST', body: { username, pin } });
-    }
+    await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birth, gender: selectedSex } });
     celebrate();
   });
-});
-
-// ---------- Google (option) ----------
-async function initFirebase(cfg) {
-  const f = cfg.firebase;
-  if (!f || !f.apiKey || !f.authDomain || !f.appId) {
-    const e = new Error('config_missing');
-    e.code = 'config_missing';
-    throw e;
-  }
-  const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
-  const [a, m] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')]);
-  const app = a.initializeApp(f);
-  const auth = m.getAuth(app);
-  await m.setPersistence(auth, m.inMemoryPersistence);
-  auth.languageCode = 'fr';
-  fb = { auth, m };
-}
-
-// Chargé en arrière-plan : le formulaire pseudo + code n'attend jamais Google.
-function loadFirebase() {
-  if (!fbPromise) {
-    fbPromise = api('/api/config').then(initFirebase).catch((e) => {
-      fbPromise = null;
-      throw e;
-    });
-  }
-  return fbPromise;
-}
-
-async function finishGoogleSession() {
-  const user = fb.auth.currentUser;
-  if (!user) {
-    const e = new Error('invalid_token');
-    e.code = 'invalid_token';
-    throw e;
-  }
-  const idToken = await user.getIdToken();
-  // Le texte juste au-dessus du bouton vaut acceptation des conditions et confirmation des 13 ans.
-  await api('/api/auth/session', { method: 'POST', body: { idToken, acceptTerms: true, confirmAge: true } });
-  await signOutSafe();
-  celebrate();
-}
-
-googleBtn.addEventListener('click', () => {
-  if (busy || !fb || embedded) return;
-  clearMsg();
-  const provider = new fb.m.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  run(googleBtn, async () => {
-    await fb.m.signInWithPopup(fb.auth, provider);
-    await finishGoogleSession();
-  });
-});
-
-$('#copyLink').addEventListener('click', async () => {
-  const url = location.origin + '/login' + (nextUrl !== '/app' ? '?next=' + encodeURIComponent(nextUrl) : '');
-  let ok = false;
-  try {
-    await navigator.clipboard.writeText(url);
-    ok = true;
-  } catch (e) {
-    try {
-      const t = document.createElement('textarea');
-      t.value = url;
-      t.style.position = 'fixed';
-      t.style.opacity = '0';
-      document.body.appendChild(t);
-      t.select();
-      ok = document.execCommand('copy');
-      t.remove();
-    } catch (e2) {}
-  }
-  showMsg(ok ? 'Lien copié. Colle-le dans Chrome ou Safari.' : 'Copie ce lien à la main : ' + url, 'info');
 });
 
 // ---------- Démarrage ----------
@@ -506,30 +508,12 @@ $('#copyLink').addEventListener('click', async () => {
   setMode(wantsLogin ? 'login' : 'register');
   syncGates();
 
-  // Déjà connecté ? On vérifie en arrière-plan, sans bloquer l'affichage du formulaire.
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), 6000);
   api('/api/me', { signal: ctl.signal })
     .then(() => location.replace(nextUrl))
     .catch(() => {})
     .finally(() => clearTimeout(to));
-
-  if (embedded) {
-    const n = $('#notice');
-    n.textContent = 'Tu peux créer ton compte ici avec un pseudo et un code. Google ne fonctionne pas dans ce navigateur intégré (Facebook, Instagram, TikTok…) : ouvre Lisolo dans Chrome pour l’utiliser.';
-    n.className = 'msg info';
-    n.hidden = false;
-    $('#altWrap').hidden = false;
-    if (/android/i.test(ua)) {
-      const a = $('#openChrome');
-      a.href = 'intent://' + location.host + '/login' + (nextUrl !== '/app' ? '%3Fnext%3D' + encodeURIComponent(nextUrl) : '') + '#Intent;scheme=https;package=com.android.chrome;end';
-      a.hidden = false;
-    }
-  } else {
-    loadFirebase().then(syncGates).catch(() => {
-      $('#googleLabel').textContent = 'Google (indisponible)';
-    });
-  }
 })();
 </script>
 </body>
