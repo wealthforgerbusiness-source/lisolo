@@ -74,6 +74,35 @@ const FieldValue = admin.firestore.FieldValue;
 // SECRET utilisé pour la signature des cookies de session et l'empreinte d'appareil.
 const SESSION_SECRET = SECRET || crypto.randomBytes(32).toString('hex');
 
+// Authentification admin dédiée (identifiants UNIQUEMENT en variables d'environnement Render)
+const ADMIN_USER = String(process.env.ADMIN_USER || 'admin').toLowerCase();
+const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
+if (!ADMIN_PASSWORD_HASH && isProd) {
+  console.error('[boot] ADMIN_PASSWORD_HASH manquante en production. Arrêt.');
+  process.exit(1);
+}
+const ADMIN_COOKIE = 'lisolo_admin_session';
+const ADMIN_SESSION_MS = 24 * 60 * 60 * 1000;
+const adminSessions = new Map(); // token -> { expiresAt, createdAt }
+
+async function hashAdminPassword(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => err ? reject(err) : resolve(key.toString('hex')));
+  });
+}
+
+async function verifyAdminPassword(password, stored) {
+  try {
+    const parts = String(stored).split('$');
+    if (parts.length !== 2) return false;
+    const [salt, hash] = parts;
+    const key = await hashAdminPassword(password, salt);
+    return key === hash;
+  } catch (e) {
+    return false;
+  }
+}
+
 const VAPID_PUBLIC = String(process.env.VAPID_PUBLIC_KEY || '').trim();
 const VAPID_PRIVATE = String(process.env.VAPID_PRIVATE_KEY || '').trim();
 const PUSH_ON = !!(VAPID_PUBLIC && VAPID_PRIVATE);
@@ -527,10 +556,36 @@ const requireAdminPage = [
     ADMIN_EMAILS.has(String(req.user.email).toLowerCase()) ? next() : res.status(404).type('text').send('Page introuvable'),
 ];
 
-const requireAdmin = [
-  requireAuth,
-  (req, res, next) =>
-    ADMIN_EMAILS.has(String(req.user.email).toLowerCase()) ? next() : res.status(404).json({ error: 'not_found' }),
+// Session admin dédiée (cookie lisolo_admin_session, vérifiée côté serveur).
+// CSRF double-submit : sur les mutations, le header X-Admin-Token doit égaler le cookie admin.
+const requireAdminSession = wrap(async (req, res, next) => {
+  const token = readCookie(req, ADMIN_COOKIE);
+  if (!token) fail(401, 'admin_required');
+  const session = adminSessions.get(token);
+  if (!session || session.expiresAt < Date.now()) {
+    adminSessions.delete(token);
+    fail(401, 'admin_required');
+  }
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const csrf = req.get('x-admin-token') || '';
+    if (csrf !== token) fail(403, 'csrf_invalid');
+  }
+  req.admin = session;
+  next();
+});
+
+// Page admin : 404 si pas de session admin valide (jamais 403, jamais la page).
+const requireAdminPage = [
+  (req, res, next) => {
+    const token = readCookie(req, ADMIN_COOKIE);
+    if (!token) return res.status(404).type('text').send('Page introuvable');
+    const session = adminSessions.get(token);
+    if (!session || session.expiresAt < Date.now()) {
+      adminSessions.delete(token);
+      return res.status(404).type('text').send('Page introuvable');
+    }
+    next();
+  }
 ];
 
 const pageCache = {};
@@ -1233,6 +1288,41 @@ app.post(
   })
 );
 
+// Login admin : identifiant + mot de passe haché (variables d'environnement Render uniquement)
+app.post(
+  '/api/admin/login',
+  limiter(10 * 60000, 10),
+  wrap(async (req, res) => {
+    const b = body(req);
+    const username = String(b.username || '').toLowerCase().trim();
+    const password = String(b.password || '');
+    if (username !== ADMIN_USER) fail(401, 'admin_required');
+    if (!ADMIN_PASSWORD_HASH) fail(503, 'admin_not_configured');
+    const ok = await verifyAdminPassword(password, ADMIN_PASSWORD_HASH);
+    if (!ok) fail(401, 'admin_required');
+    const token = crypto.randomBytes(32).toString('hex');
+    adminSessions.set(token, { expiresAt: Date.now() + ADMIN_SESSION_MS, createdAt: Date.now() });
+    res.cookie(ADMIN_COOKIE, token, { ...cookieOpts(), maxAge: ADMIN_SESSION_MS });
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/admin/logout',
+  requireAdminSession,
+  wrap(async (req, res) => {
+    adminSessions.delete(readCookie(req, ADMIN_COOKIE));
+    res.clearCookie(ADMIN_COOKIE, cookieOpts());
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/admin/me',
+  requireAdminSession,
+  (req, res) => res.json({ ok: true, user: ADMIN_USER })
+);
+
 payments.mountRoutes();
 
 app.post(
@@ -1281,7 +1371,7 @@ app.post(
 app.post(
   '/api/admin/notify',
   limiter(60000, 5),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const b = body(req);
     const title = line(b.title, 1, 60, 'notify_invalid');
@@ -1330,7 +1420,7 @@ app.post(
 app.get(
   '/api/admin/announcements',
   limiter(60000, 30),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const snap = await db.collection('announcements').orderBy('createdAt', 'desc').limit(50).get();
     res.json({
@@ -1345,7 +1435,7 @@ app.get(
 app.delete(
   '/api/admin/announcements/:id',
   limiter(60000, 30),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     if (!ID_RE.test(req.params.id)) fail(404, 'not_found');
     await db.collection('announcements').doc(req.params.id).delete();
@@ -1390,7 +1480,7 @@ app.post(
 app.get(
   '/api/admin/stats',
   limiter(60000, 30),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const hit = adminCache.get('stats');
     if (hit) return res.json(hit);
@@ -1479,7 +1569,7 @@ async function collectAges() {
 app.get(
   '/api/admin/ages',
   limiter(60000, 20),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const hit = ageCache.get('ages');
     if (hit) return res.json(hit);
@@ -1490,7 +1580,7 @@ app.get(
 app.get(
   '/api/admin/users',
   limiter(60000, 60),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase().slice(0, 254) : '';
     let q = db.collection('users');
@@ -1525,7 +1615,7 @@ app.get(
 app.post(
   '/api/admin/users/:uid/plan',
   limiter(60000, 30),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
@@ -1547,7 +1637,7 @@ app.post(
 app.post(
   '/api/admin/users/:uid/ban',
   limiter(60000, 30),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
@@ -1566,7 +1656,7 @@ app.post(
 app.delete(
   '/api/admin/users/:uid',
   limiter(60000, 20),
-  ...requireAdmin,
+  requireAdminSession,
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
