@@ -118,6 +118,9 @@ a{color:var(--o2);font-weight:700}
 .terms-row label{font-size:13px;color:var(--mut);line-height:1.45;cursor:pointer}
 .terms-row a{color:var(--o2);text-decoration:underline;text-underline-offset:2px}
 
+.link-validate{margin-top:14px;text-align:center}
+.link-validate .btn{width:auto;padding:0 20px;font-size:14px}
+
 @media(max-width:860px){
   .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .hero{padding:calc(env(safe-area-inset-top) + 24px) 24px 60px;justify-content:flex-start}
@@ -133,6 +136,7 @@ a{color:var(--o2);font-weight:700}
 </head>
 <body class="ready">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-google" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.874 2.6836-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.4673-.8059 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8591-3.0477.8591-2.3441 0-4.3282-1.5832-5.0359-3.7105H.9573v2.3318C2.4382 15.9832 5.4818 18 9 18z"/><path fill="#FBBC05" d="M3.9641 10.71c-.18-.54-.2823-1.1168-.2823-1.71s.1023-1.17.2823-1.71V4.9582H.9573A8.9965 8.9965 0 0 0 0 9c0 1.4523.3477 2.8268.9573 4.0418L3.9641 10.71z"/><path fill="#EA4335" d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.3459l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.9641 7.29C4.6718 5.1627 6.6559 3.5795 9 3.5795z"/></symbol>
 </svg>
 
 <main class="shell">
@@ -174,11 +178,18 @@ a{color:var(--o2);font-weight:700}
           <div class="variants" id="pseudoVariants" hidden></div>
         </div>
 
-        <!-- Champs uniquement à l'inscription -->
-        <div class="fld reg-only" id="regOnlyFields">
-          <label for="age">Âge</label>
+        <div class="fld reg-only">
+          <label for="birthDate">Date de naissance</label>
           <div class="inp">
-            <input id="age" name="age" type="number" inputmode="numeric" min="13" max="110" placeholder="Ton âge" autocomplete="off">
+            <input id="birthDate" name="birthDate" type="date" autocomplete="bday">
+          </div>
+          <div class="hint" id="birthHint"></div>
+        </div>
+
+        <div class="fld reg-only">
+          <label>Âge (calculé automatiquement)</label>
+          <div class="inp">
+            <input id="age" name="age" type="number" inputmode="numeric" min="13" max="110" placeholder="Ton âge" readonly autocomplete="off">
           </div>
           <div class="hint" id="ageHint"></div>
         </div>
@@ -201,7 +212,6 @@ a{color:var(--o2);font-weight:700}
           <div class="hint" id="pinHint"></div>
         </div>
 
-        <!-- Conditions uniquement à l'inscription -->
         <div class="terms-row reg-only">
           <input type="checkbox" id="termsAgree">
           <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">Conditions Générales d’Utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">Politique de Confidentialité</a>.</label>
@@ -209,6 +219,10 @@ a{color:var(--o2);font-weight:700}
 
         <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
       </form>
+
+      <div class="link-validate reg-only">
+        <button class="btn sec" type="button" id="linkValidate">Je n’ai pas reçu le lien de validation</button>
+      </div>
 
       <p class="fine" id="consent">En créant ton compte, tu confirmes avoir au moins 13 ans.</p>
 
@@ -259,7 +273,7 @@ const TEXT = {
   forbidden: 'Requête refusée. Recharge la page.',
   invalid_token: 'Connexion invalide. Réessaie.',
   config_missing: 'Configuration manquante côté serveur.',
-  birth_required: 'L’âge est requis.',
+  birth_required: 'La date de naissance est requise.',
   birth_invalid: 'Date de naissance invalide.',
   age_too_young: 'Tu dois avoir au moins 13 ans.',
   gender_invalid: 'Merci de choisir Masculin ou Féminin.',
@@ -294,6 +308,7 @@ const card = $('#card');
 const msgEl = $('#msg');
 const form = $('#pinForm');
 const pseudoEl = $('#pseudo');
+const birthEl = $('#birthDate');
 const ageEl = $('#age');
 const sexM = $('#sexM');
 const sexF = $('#sexF');
@@ -329,7 +344,7 @@ function syncGates() {
   }
 }
 
-async function run(btn, fn) {
+function run(btn, fn) {
   busy = true;
   if (btn) btn.classList.add('loading');
   card.classList.add('is-busy');
@@ -373,8 +388,7 @@ function setMode(m) {
   $('#pseudoHint').className = 'hint';
   $('#pseudoVariants').hidden = true;
 
-  // Afficher/masquer les champs réservés à l'inscription
-  $$('#regOnlyFields, .reg-only').forEach(el => el.hidden = !reg);
+  $$('.reg-only').forEach(el => el.hidden = !reg);
   syncGates();
   clearMsg();
 }
@@ -385,9 +399,6 @@ function celebrate() {
   requestAnimationFrame(() => o.classList.add('on'));
   setTimeout(() => location.replace(nextUrl), 1000);
 }
-
-// ---------- Pseudo + code ----------
-const normPseudo = (v) => String(v || '').trim().toLowerCase().replace(/^@/, '');
 
 function sanitizePseudo(v) {
   return v.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 20);
@@ -414,7 +425,6 @@ function checkPseudoAvailability(v) {
   pseudoTimer = setTimeout(async () => {
     try {
       await api('/api/public/u/' + encodeURIComponent(v));
-      // 200 => pseudo déjà pris
       h.textContent = 'Ce pseudo n’est pas disponible.';
       h.className = 'hint bad';
       variantsBox.hidden = false;
@@ -436,7 +446,6 @@ function checkPseudoAvailability(v) {
       pseudoEl.dataset.available = 'false';
     } catch (e) {
       if (e.status === 404) {
-        // disponible
         h.textContent = 'Pseudo disponible.';
         h.className = 'hint ok';
         variantsBox.hidden = true;
@@ -457,15 +466,21 @@ pseudoEl.addEventListener('input', (e) => {
   if (mode === 'register') checkPseudoAvailability(v);
 });
 
-ageEl.addEventListener('input', (e) => {
-  const v = e.target.value.replace(/\D/g, '').slice(0, 3);
-  if (v !== e.target.value) e.target.value = v;
-  const n = Number(v);
-  const h = $('#ageHint');
-  if (!v) { h.textContent = ''; h.className = 'hint'; return; }
-  if (n < 13) { h.textContent = 'Tu dois avoir au moins 13 ans.'; h.className = 'hint bad'; }
-  else if (n > 110) { h.textContent = 'Âge invalide.'; h.className = 'hint bad'; }
-  else { h.textContent = ''; h.className = 'hint'; }
+birthEl.addEventListener('input', (e) => {
+  const v = e.target.value;
+  const h = $('#birthHint');
+  const ageInput = $('#age');
+  if (!v) { h.textContent = ''; h.className = 'hint'; ageEl.value = ''; syncGates(); return; }
+  const birth = new Date(v);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  if (age < 13) { h.textContent = 'Tu dois avoir au moins 13 ans.'; h.className = 'hint bad'; ageEl.value = ''; syncGates(); return; }
+  if (age > 110) { h.textContent = 'Âge invalide.'; h.className = 'hint bad'; ageEl.value = ''; syncGates(); return; }
+  h.textContent = '';
+  h.className = 'hint';
+  ageEl.value = age;
   syncGates();
 });
 
@@ -509,10 +524,11 @@ form.addEventListener('submit', (ev) => {
   if (!/^\d{4,6}$/.test(pin)) return showMsg(TEXT.pin_invalid);
 
   if (mode === 'register') {
+    const birth = birthEl.value;
     const age = Number(ageEl.value);
-    const birth = age ? (new Date().getFullYear() - age) + '-01-01' : '';
+    if (!birth) return showMsg(TEXT.birth_required);
+    if (!age || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
     if (pseudoEl.dataset.available !== 'true') return showMsg(TEXT.username_taken);
-    if (!birth || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
     if (!selectedSex) return showMsg(TEXT.gender_invalid);
     if (!termsCb.checked) return showMsg(TEXT.terms_required);
     run(submitBtn, async () => {
@@ -527,6 +543,80 @@ form.addEventListener('submit', (ev) => {
   }
 });
 
+function normPseudo(v) {
+  return String(v || '').trim().toLowerCase().replace(/^@/, '');
+}
+
+$('#linkValidate').addEventListener('click', async () => {
+  try {
+    await api('/api/auth/resend-validation', { method: 'POST', body: {} });
+    showMsg('Lien de validation renvoyé.', 'info');
+  } catch (e) {
+    showMsg(explain(e));
+  }
+});
+
+// ---------- Google ----------
+const FB_VERSION = '10.14.1';
+let fb = null;
+let fbPromise = null;
+
+async function initFirebase(cfg) {
+  const f = cfg.firebase;
+  if (!f || !f.apiKey || !f.authDomain || !f.appId) {
+    const e = new Error('config_missing');
+    e.code = 'config_missing';
+    throw e;
+  }
+  const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
+  const [a, m] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')]);
+  const app = a.initializeApp(f);
+  const auth = m.getAuth(app);
+  await m.setPersistence(auth, m.inMemoryPersistence);
+  auth.languageCode = 'fr';
+  fb = { auth, m };
+}
+
+function loadFirebase() {
+  if (!fbPromise) {
+    fbPromise = api('/api/config').then(initFirebase).catch((e) => {
+      fbPromise = null;
+      throw e;
+    });
+  }
+  return fbPromise;
+}
+
+async function finishGoogleSession() {
+  const user = fb.auth.currentUser;
+  if (!user) {
+    const e = new Error('invalid_token');
+    e.code = 'invalid_token';
+    throw e;
+  }
+  const idToken = await user.getIdToken();
+  await api('/api/auth/session', { method: 'POST', body: { idToken, acceptTerms: true, confirmAge: true } });
+  await signOutSafe();
+  celebrate();
+}
+
+async function signOutSafe() {
+  try {
+    if (fb) await fb.auth.signOut(fb.auth);
+  } catch (e) {}
+}
+
+$('#googleBtn').addEventListener('click', () => {
+  if (busy || !fb) return;
+  clearMsg();
+  const provider = new fb.m.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  run($('#googleBtn'), async () => {
+    await fb.m.signInWithPopup(fb.auth, provider);
+    await finishGoogleSession();
+  });
+});
+
 // ---------- Démarrage ----------
 (function init() {
   const wantsLogin = params.get('mode') === 'login' || location.hash === '#login';
@@ -539,6 +629,13 @@ form.addEventListener('submit', (ev) => {
     .then(() => location.replace(nextUrl))
     .catch(() => {})
     .finally(() => clearTimeout(to));
+
+  loadFirebase().then(() => {
+    $('#googleBtn').disabled = false;
+    $('#googleLabel').textContent = 'Continuer avec Google';
+  }).catch(() => {
+    $('#googleLabel').textContent = 'Google (indisponible)';
+  });
 })();
 </script>
 </body>
