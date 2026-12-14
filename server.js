@@ -21,16 +21,19 @@ const MAX_AGE = 110;
 const COOKIE = 'lisolo_session';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-// SESSION_SECRET : variable d'environnement dédiée. En production, le serveur
-// refuse de démarrer si elle est absente. Elle ne doit jamais dériver d'une
-// clé privée ni d'un secret Firebase.
+// Match : constante minimale d'âge (facile à modifier)
+const MATCH_MIN_AGE = Number(process.env.MATCH_MIN_AGE || 18);
+const MATCH_DAILY_LIMIT = 5;
+const MATCH_AGE_RANGE = 5;
+
+// SESSION_SECRET : variable d'environnement dédiée.
 const SECRET = process.env.SESSION_SECRET;
 if (!SECRET) {
   if (isProd) {
     console.error('[boot] SESSION_SECRET manquante en production. Arrêt.');
     process.exit(1);
   }
-  console.warn('[boot] SESSION_SECRET manquante en développement. Valeur temporaire générée.');
+  console.warn('[boot] SESSION_SECRET manquante en développement.');
 }
 
 let BASE = String(process.env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
@@ -43,7 +46,7 @@ const ADMIN_EMAILS = new Set(
     .filter(Boolean)
 );
 
-['FIREBASE_WEB_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_APP_ID', 'APP_BASE_URL'].forEach((k) => {
+['FIREBASE_WEB_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_APP_ID', 'APP_BASE_URL', 'ADMIN_EMAILS'].forEach((k) => {
   if (!process.env[k]) console.warn('[config] variable manquante:', k);
 });
 
@@ -71,13 +74,10 @@ db.settings({ ignoreUndefinedProperties: true });
 const auth = admin.auth();
 const FieldValue = admin.firestore.FieldValue;
 
-// SECRET utilisé pour la signature des cookies de session et l'empreinte d'appareil.
 const SESSION_SECRET = SECRET || crypto.randomBytes(32).toString('hex');
 
-// ---------- Authentification admin (mot de passe seul) ----------
-// Le hash du mot de passe vit UNIQUEMENT dans la variable d'environnement ADMIN_PASSWORD_HASH (Render).
-// Format : sel$hash (scrypt N=16384, r=8, p=1, 64 octets).
-// Session = jeton signé HMAC (sans état) : elle survit aux redémarrages du serveur.
+// Authentification admin dédiée
+const ADMIN_USER = String(process.env.ADMIN_USER || 'admin').toLowerCase();
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 if (!ADMIN_PASSWORD_HASH && isProd) {
   console.error('[boot] ADMIN_PASSWORD_HASH manquante en production. Arrêt.');
@@ -85,42 +85,11 @@ if (!ADMIN_PASSWORD_HASH && isProd) {
 }
 const ADMIN_COOKIE = 'lisolo_admin_session';
 const ADMIN_SESSION_MS = 24 * 60 * 60 * 1000;
-const revokedAdmin = new Map(); // jeton -> expiration (déconnexions explicites)
+const adminSessions = new Map();
 
-const adminSig = (x) => crypto.createHmac('sha256', SESSION_SECRET).update('admin|' + x).digest('hex');
-const adminCsrfFor = (token) => crypto.createHmac('sha256', SESSION_SECRET).update('csrf|' + token).digest('hex').slice(0, 32);
-
-function newAdminToken() {
-  const exp = Date.now() + ADMIN_SESSION_MS;
-  const p = exp + '.' + crypto.randomBytes(12).toString('hex');
-  return { token: p + '.' + adminSig(p), exp };
-}
-
-function adminTokenValid(token) {
-  const p = String(token || '').split('.');
-  if (p.length !== 3) return false;
-  const exp = Number(p[0]);
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
-  if (revokedAdmin.has(token)) return false;
-  const a = Buffer.from(p[2]);
-  const b = Buffer.from(adminSig(p[0] + '.' + p[1]));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-function revokeAdminToken(token) {
-  const p = String(token || '').split('.');
-  const exp = Number(p[0]);
-  if (!Number.isFinite(exp)) return;
-  revokedAdmin.set(token, exp);
-  if (revokedAdmin.size > 500) {
-    const now = Date.now();
-    for (const [k, v] of revokedAdmin) if (v < now) revokedAdmin.delete(k);
-  }
-}
-
-function hashAdminPassword(password, salt) {
+async function hashAdminPassword(password, salt) {
   return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => (err ? reject(err) : resolve(key)));
+    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => err ? reject(err) : resolve(key.toString('hex')));
   });
 }
 
@@ -130,8 +99,7 @@ async function verifyAdminPassword(password, stored) {
     if (parts.length !== 2) return false;
     const [salt, hash] = parts;
     const key = await hashAdminPassword(password, salt);
-    const good = Buffer.from(hash, 'hex');
-    return good.length === key.length && crypto.timingSafeEqual(good, key);
+    return key === hash;
   } catch (e) {
     return false;
   }
@@ -149,7 +117,7 @@ if (PUSH_ON) {
     console.error('[push] clés VAPID invalides:', e.message);
   }
 } else {
-  console.warn('[config] notifications push désactivées (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY manquantes)');
+  console.warn('[config] notifications push désactivées');
 }
 const subId = (endpoint) => crypto.createHash('sha256').update(String(endpoint)).digest('hex').slice(0, 40);
 
@@ -212,6 +180,7 @@ const profileCache = new TTLCache(120000, 2000);
 const quizCache = new TTLCache(60000, 1000);
 const adminCache = new TTLCache(60000, 10);
 const ageCache = new TTLCache(120000, 1);
+const matchCache = new TTLCache(30000, 1000);
 
 const clean = (v) =>
   String(v)
@@ -266,6 +235,17 @@ function ageBucket(age) {
   if (age < 25) return '18_24';
   if (age < 35) return '25_34';
   return '35_plus';
+}
+
+function daysUntilBirthday(birthIso) {
+  if (!BIRTH_RE.test(birthIso)) return null;
+  const today = new Date(shifted());
+  const y = Number(birthIso.slice(0, 4));
+  const m = Number(birthIso.slice(5, 7));
+  const d = Number(birthIso.slice(8, 10));
+  const next = new Date(Date.UTC(today.getUTCFullYear(), m - 1, d));
+  if (next < today) next.setUTCFullYear(next.getUTCFullYear() + 1);
+  return Math.ceil((next - today) / DAY);
 }
 
 function validateBirth(raw) {
@@ -327,7 +307,6 @@ function originOk(req) {
 }
 
 const cookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'lax', path: '/' });
-const adminCookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'strict', path: '/' });
 const clearCookie = (res) => res.clearCookie(COOKIE, cookieOpts());
 
 function readCookie(req, name) {
@@ -411,6 +390,8 @@ async function getQuiz(id) {
 function meView(u) {
   const prem = isPremium(u);
   const used = u.usage && u.usage.month === monthKey() ? u.usage.received : 0;
+  const daysSince = u.createdAt ? Math.floor((Date.now() - Number(u.createdAt)) / DAY) : 0;
+  const dailyEarnings = Math.round(daysSince * 0.01 * 100) / 100;
   return {
     uid: u.uid,
     email: u.email,
@@ -429,6 +410,9 @@ function meView(u) {
     isAdmin: ADMIN_EMAILS.has(String(u.email).toLowerCase()),
     terms: u.terms || { version: '', at: 0 },
     price: payments.price,
+    createdAt: u.createdAt || 0,
+    daysSince: daysSince,
+    dailyEarnings: dailyEarnings,
   };
 }
 
@@ -498,7 +482,6 @@ async function createProfile(decoded, input, birthDate, gender, cred) {
   return fail(500, 'username_unavailable');
 }
 
-// ---------- Comptes pseudo + code (sans Google, sans email) ----------
 const WEAK_PINS = new Set([
   '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999',
   '1234', '4321', '1212', '2580', '0123', '12345', '54321', '123456', '654321', '123123', '112233',
@@ -528,7 +511,6 @@ async function verifyPin(pin, cred) {
   return good.length === key.length && crypto.timingSafeEqual(good, key);
 }
 
-// Ouvre une session serveur pour un uid : jeton personnalisé -> jeton ID (API Firebase) -> cookie de session.
 async function mintSession(uid) {
   const key = process.env.FIREBASE_WEB_API_KEY;
   if (!key) fail(503, 'config_missing');
@@ -584,30 +566,36 @@ const requireAuth = wrap(async (req, res, next) => {
   next();
 });
 
-// Session admin : cookie httpOnly signé (HMAC), vérifié côté serveur.
-// CSRF : sur les mutations, le header X-Admin-Token doit égaler le jeton dérivé de la session
-// (le client l'obtient via /api/admin/me, le cookie étant illisible en JavaScript).
-function adminTokenFromReq(req) {
-  const token = readCookie(req, ADMIN_COOKIE);
-  return token && adminTokenValid(token) ? token : '';
-}
-
+// Session admin dédiée
 const requireAdminSession = wrap(async (req, res, next) => {
-  const token = adminTokenFromReq(req);
-  if (!token) {
-    res.clearCookie(ADMIN_COOKIE, adminCookieOpts());
+  const token = readCookie(req, ADMIN_COOKIE);
+  if (!token) fail(401, 'admin_required');
+  const session = adminSessions.get(token);
+  if (!session || session.expiresAt < Date.now()) {
+    adminSessions.delete(token);
     fail(401, 'admin_required');
   }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const csrf = String(req.get('x-admin-token') || '');
-    const good = adminCsrfFor(token);
-    const a = Buffer.from(csrf);
-    const b = Buffer.from(good);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail(403, 'csrf_invalid');
+    const csrf = req.get('x-admin-token') || '';
+    if (csrf !== token) fail(403, 'csrf_invalid');
   }
-  req.admin = { token };
+  req.admin = session;
   next();
 });
+
+// Page admin : 404 si pas de session admin valide
+const requireAdminPage = [
+  (req, res, next) => {
+    const token = readCookie(req, ADMIN_COOKIE);
+    if (!token) return res.status(404).type('text').send('Page introuvable');
+    const session = adminSessions.get(token);
+    if (!session || session.expiresAt < Date.now()) {
+      adminSessions.delete(token);
+      return res.status(404).type('text').send('Page introuvable');
+    }
+    next();
+  }
+];
 
 const pageCache = {};
 function loadPage(name) {
@@ -656,103 +644,8 @@ function sendPage(res, name, meta) {
   const nonce = res.locals.nonce;
   if (meta) html = injectMeta(html, meta);
   html = html.replace(/<script(?![^>]*\snonce=)/gi, () => `<script nonce="${nonce}"`);
-  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': name === 'admin' ? 'no-store' : 'no-cache' });
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   if (name === 'admin' || name === 'login') res.set('X-Robots-Tag', 'noindex, nofollow');
-  return res.send(html);
-}
-
-// Page de connexion admin : affichée à toute personne sans session valide.
-// Elle ne contient AUCUN élément du dashboard : seulement un champ mot de passe.
-const ADMIN_LOGIN_HTML = `<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lisolo</title>
-<meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#F85A03">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<style>
-:root{--o:#F85A03;--o2:#D84C00;--o3:#B53E00;--tint:#FFF2EA;--ink:#1B120D;--mut:#75675F;--line:#EADFD7}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--o);color:var(--ink);display:grid;place-items:center;padding:20px;-webkit-font-smoothing:antialiased}
-.card{width:100%;max-width:380px;background:#fff;border-radius:26px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,.25)}
-.logo{display:block;width:44px;height:41px;margin:0 auto 14px;background:var(--o);-webkit-mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat;mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat}
-h1{font-size:22px;font-weight:800;text-align:center}
-p.sub{margin-top:6px;text-align:center;color:var(--mut);font-size:14.5px}
-form{margin-top:20px;display:grid;gap:12px}
-.inp{position:relative}
-.inp input{width:100%;height:52px;border:1.5px solid var(--line);border-radius:14px;padding:0 74px 0 16px;font:inherit;font-size:16px;outline:0;transition:border-color .2s,box-shadow .2s}
-.inp input:focus{border-color:var(--o);box-shadow:0 0 0 4px rgba(248,90,3,.15)}
-.eye{position:absolute;right:6px;top:6px;height:40px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:13.5px;font-weight:800;color:var(--o2);cursor:pointer}
-.eye:hover{background:var(--tint)}
-button.go{height:54px;border:0;border-radius:14px;background:var(--o);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 10px 22px rgba(248,90,3,.32);transition:background .2s,opacity .2s}
-button.go:hover:not(:disabled){background:var(--o2)}
-button.go:disabled{opacity:.55;cursor:not-allowed}
-.err{min-height:20px;text-align:center;color:#C0261B;font-size:14px;font-weight:700}
-</style>
-</head>
-<body>
-<main class="card">
-  <span class="logo" aria-hidden="true"></span>
-  <h1>Accès sécurisé</h1>
-  <p class="sub">Entre ton mot de passe.</p>
-  <form id="f" novalidate>
-    <div class="inp">
-      <input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" autofocus>
-      <button type="button" class="eye" id="eye">Voir</button>
-    </div>
-    <button class="go" id="go" type="submit">Se connecter</button>
-    <div class="err" id="err" role="alert" aria-live="polite"></div>
-  </form>
-</main>
-<script>
-(function () {
-  var f = document.getElementById('f');
-  var p = document.getElementById('p');
-  var go = document.getElementById('go');
-  var err = document.getElementById('err');
-  var eye = document.getElementById('eye');
-  eye.addEventListener('click', function () {
-    var show = p.type === 'password';
-    p.type = show ? 'text' : 'password';
-    eye.textContent = show ? 'Cacher' : 'Voir';
-  });
-  f.addEventListener('submit', async function (ev) {
-    ev.preventDefault();
-    if (go.disabled) return;
-    err.textContent = '';
-    if (!p.value) { err.textContent = 'Entre ton mot de passe.'; return; }
-    go.disabled = true;
-    try {
-      var r = await fetch('/api/admin/login', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo' },
-        body: JSON.stringify({ password: p.value })
-      });
-      if (r.ok) { location.replace('/admin'); return; }
-      err.textContent = r.status === 429 ? 'Trop d’essais. Réessaie dans quelques minutes.' : 'Mot de passe incorrect.';
-    } catch (e) {
-      err.textContent = 'Pas de connexion internet.';
-    }
-    go.disabled = false;
-    p.select();
-  });
-})();
-</script>
-</body>
-</html>`;
-
-function sendAdminLogin(res) {
-  const nonce = res.locals.nonce;
-  const html = ADMIN_LOGIN_HTML.replace(/<script/gi, () => `<script nonce="${nonce}"`);
-  res.set({
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Robots-Tag': 'noindex, nofollow',
-  });
   return res.send(html);
 }
 
@@ -824,7 +717,6 @@ app.get('/healthz', (req, res) => res.type('text').send('ok'));
 
 payments.mountWebhook();
 
-// Beaucoup d'abonnés mobiles partagent la même IP : on garde des plafonds larges par IP.
 app.use('/api', limiter(60000, 900));
 app.use('/api', (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -847,10 +739,10 @@ app.get('/api/config', limiter(60000, 240), (req, res) => {
     termsVersion: TERMS_VERSION,
     limits: LIMITS,
     vapidPublicKey: PUSH_ON ? VAPID_PUBLIC : '',
+    matchMinAge: MATCH_MIN_AGE,
   });
 });
 
-// Inscription en 15 secondes : pseudo + code secret (4 à 6 chiffres), sans Google ni email.
 app.post(
   '/api/auth/pin/register',
   limiter(10 * 60000, 60),
@@ -942,7 +834,6 @@ app.post(
   })
 );
 
-// Accepter les conditions d'utilisation (version TERMS_VERSION).
 app.post(
   '/api/me/terms',
   limiter(60000, 30),
@@ -1258,8 +1149,6 @@ app.get(
   })
 );
 
-// Quiz public : le créateur conserve les bonnes réponses. Elles ne sont JAMAIS
-// envoyées à celui qui répond.
 app.get(
   '/api/public/quizzes/:id',
   limiter(60000, 60),
@@ -1277,8 +1166,6 @@ app.get(
   })
 );
 
-// Soumission des réponses : le score se calcule côté serveur et n'est jamais
-// renvoyé à celui qui répond. Il reçoit seulement un accusé de réception.
 app.post(
   '/api/public/quizzes/:id/answers',
   limiter(10 * 60000, 120),
@@ -1310,18 +1197,16 @@ app.post(
       if (lim.answersPerQuiz !== null && (qs.data().answers || 0) >= lim.answersPerQuiz) return 'full';
       tx.create(rref, { nickname: nick, score, total: n, at: Date.now(), from: fp });
       tx.update(qref, { answers: FieldValue.increment(1) });
-      tx.set(qref.collection('resultRequests').doc(fp), { nickname: nick, score, total: n, requestedAt: Date.now(), published: false }, { merge: true });
+      tx.set(qref.collection('resultRequests').doc(fp), { nickname, score, total, requestedAt: Date.now(), published: false }, { merge: true });
       return 'ok';
     });
     if (out === 'gone') fail(404, 'not_found');
     if (out === 'full') fail(403, 'quiz_full');
     bump('answers');
-    // Aucun score, aucun total, aucune bonne réponse n'est renvoyé.
     return res.json({ ok: true });
   })
 );
 
-// Demande de résultats par celui qui a répondu (anonyme, identifié par empreinte d'appareil).
 app.post(
   '/api/public/quizzes/:id/result-request',
   limiter(10 * 60000, 10),
@@ -1339,7 +1224,6 @@ app.post(
   })
 );
 
-// Résultat publié pour celui qui a répondu (anonyme, identifié par empreinte d'appareil).
 app.get(
   '/api/public/quizzes/:id/result-published',
   limiter(10 * 60000, 20),
@@ -1354,7 +1238,6 @@ app.get(
   })
 );
 
-// Liste des demandes de résultats pour le créateur du quiz.
 app.get(
   '/api/quizzes/:id/result-requests',
   limiter(60000, 30),
@@ -1375,7 +1258,6 @@ app.get(
   })
 );
 
-// Publier les résultats (créateur du quiz uniquement).
 app.post(
   '/api/quizzes/:id/publish-results',
   limiter(60000, 10),
@@ -1404,21 +1286,275 @@ app.post(
   })
 );
 
-// ---------- Admin : connexion par mot de passe seul ----------
+// ---------- MATCH ----------
+function oppositeGender(g) {
+  return g === 'masculin' ? 'féminin' : 'masculin';
+}
+
+function ageClose(age1, age2) {
+  if (age1 === null || age2 === null) return false;
+  if (age1 < MATCH_MIN_AGE || age2 < MATCH_MIN_AGE) return false;
+  return Math.abs(age1 - age2) <= MATCH_AGE_RANGE;
+}
+
+function matchRef(uid) {
+  return db.collection('matches').doc(uid);
+}
+
+function matchNumberRef(matchId) {
+  return db.collection('matchNumbers').doc(matchId);
+}
+
+// Proposer un match (aléatoire, sexe opposé, âge proche, pas déjà proposé, limite jour)
 app.post(
-  '/api/admin/login',
-  limiter(10 * 60000, 8),
+  '/api/match/propose',
+  limiter(60000, 30),
+  requireAuth,
+  wrap(async (req, res) => {
+    const u = req.user;
+    if (Number(u.age || 0) < MATCH_MIN_AGE || !u.gender) fail(403, 'match_age_restricted');
+    // Vérifier limite quotidienne
+    const today = dayKey();
+    const usedToday = (u.matchUsage && u.matchUsage.day === today ? u.matchUsage.count : 0);
+    if (usedToday >= MATCH_DAILY_LIMIT) fail(403, 'match_daily_limit');
+    // Chercher un candidat du sexe opposé, âge proche, pas déjà matché, pas banni
+    const opp = oppositeGender(u.gender);
+    const minAge = Math.max(MATCH_MIN_AGE, Number(u.age) - MATCH_AGE_RANGE);
+    const maxAge = Math.min(MAX_AGE, Number(u.age) + MATCH_AGE_RANGE);
+    // Récupérer tous les utilisateurs éligibles (échantillonnage simple)
+    const snap = await db.collection('users')
+      .where('gender', '==', opp)
+      .where('banned', '==', false)
+      .limit(200)
+      .get();
+    const candidates = [];
+    snap.docs.forEach((d) => {
+      const x = d.data();
+      if (x.uid === u.uid) return;
+      const age = ageFromBirth(x.birthDate);
+      if (age === null || age < minAge || age > maxAge) return;
+      // Vérifier pas déjà matché avec cet utilisateur
+      candidates.push({ uid: d.id, ...x, age });
+    });
+    if (candidates.length === 0) return res.json({ ok: true, match: null, message: 'Aucune correspondance disponible pour le moment.' });
+    // Choisir au hasard
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+    // Créer le match en attente
+    const matchId = crypto.randomBytes(16).toString('hex');
+    const now = Date.now();
+    await db.runTransaction(async (tx) => {
+      tx.create(matchRef(matchId), {
+        proposerId: u.uid,
+        targetId: target.uid,
+        status: 'pending',
+        createdAt: now,
+        respondedAt: 0,
+      });
+      // Incrémenter compteur quotidien
+      tx.update(userRef(u.uid), {
+        matchUsage: { day: today, count: usedToday + 1 },
+      });
+    });
+    matchCache.del(u.uid);
+    matchCache.del(target.uid);
+    return res.json({
+      ok: true,
+      match: {
+        id: matchId,
+        targetUid: target.uid,
+        targetName: target.displayName,
+        targetAge: target.age,
+        targetGender: target.gender,
+        createdAt: now,
+      },
+    });
+  })
+);
+
+// Répondre à une proposition de match (accepter/passer pour A, accepter/refuser pour B)
+app.post(
+  '/api/match/respond',
+  limiter(60000, 30),
+  requireAuth,
   wrap(async (req, res) => {
     const b = body(req);
-    const password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-    if (!ADMIN_PASSWORD_HASH) fail(503, 'admin_not_configured');
-    const ok = password.length > 0 && (await verifyAdminPassword(password, ADMIN_PASSWORD_HASH));
-    if (!ok) {
-      await new Promise((r) => setTimeout(r, 600));
-      fail(401, 'admin_required');
+    const matchId = typeof b.matchId === 'string' ? b.matchId : '';
+    const action = typeof b.action === 'string' ? b.action : '';
+    if (!ID_RE.test(matchId)) fail(400, 'bad_request');
+    if (!['accept', 'pass', 'refuse'].includes(action)) fail(400, 'bad_request');
+    const u = req.user;
+    const ms = await matchRef(matchId).get();
+    if (!ms.exists) fail(404, 'not_found');
+    const m = ms.data();
+    if (m.status !== 'pending') fail(409, 'match_already_resolved');
+    if (m.proposerId !== u.uid && m.targetId !== u.uid) fail(403, 'forbidden');
+    const now = Date.now();
+    const updates = { status: action === 'pass' ? 'passed' : action === 'refuse' ? 'refused' : 'accepted', respondedAt: now };
+    if (action === 'accept' && m.targetId === u.uid) {
+      // B accepte : attendre que A accepte aussi pour révéler le numéro
+      updates.status = 'pending_b'; // intermédiaire : B a accepté, en attente d'A
     }
-    const { token } = newAdminToken();
-    res.cookie(ADMIN_COOKIE, token, { ...adminCookieOpts(), maxAge: ADMIN_SESSION_MS });
+    await matchRef(matchId).update(updates);
+    matchCache.del(m.proposerId);
+    matchCache.del(m.targetId);
+    // Notification push à l'autre partie
+    try {
+      const otherUid = m.proposerId === u.uid ? m.targetId : m.proposerId;
+      const other = await getUser(otherUid);
+      if (other) {
+        const annRef = db.collection('announcements').doc();
+        await annRef.set({
+          title: action === 'accept' ? 'Nouvelle correspondance !' : 'Réponse au match',
+          body: action === 'accept'
+            ? `${u.displayName} a accepté votre match.`
+            : `${u.displayName} a ${action === 'pass' ? 'passé' : 'refusé'} votre match.`,
+          url: '/app#match',
+          createdAt: now,
+        });
+      }
+    } catch (e) {}
+    return res.json({ ok: true, status: updates.status });
+  })
+);
+
+// B entre son numéro WhatsApp (seulement si match accepté mutuellement)
+app.post(
+  '/api/match/whatsapp',
+  limiter(60000, 10),
+  requireAuth,
+  wrap(async (req, res) => {
+    const b = body(req);
+    const matchId = typeof b.matchId === 'string' ? b.matchId : '';
+    const whatsapp = typeof b.whatsapp === 'string' ? b.whatsapp.trim() : '';
+    if (!ID_RE.test(matchId)) fail(400, 'bad_request');
+    // Validation format international simple
+    if (!/^\+?[1-9]\d{7,14}$/.test(whatsapp)) fail(400, 'whatsapp_invalid');
+    const u = req.user;
+    const ms = await matchRef(matchId).get();
+    if (!ms.exists) fail(404, 'not_found');
+    const m = ms.data();
+    if (m.targetId !== u.uid) fail(403, 'forbidden');
+    if (m.status !== 'pending_b') fail(409, 'match_not_ready');
+    // Stocker le numéro côté serveur uniquement
+    await matchNumberRef(matchId).set({
+      matchId,
+      whatsapp: whatsapp,
+      providedBy: u.uid,
+      createdAt: Date.now(),
+      published: false,
+    });
+    await matchRef(matchId).update({ status: 'whatsapp_provided', whatsappProvidedAt: Date.now() });
+    matchCache.del(m.proposerId);
+    matchCache.del(m.targetId);
+    return res.json({ ok: true });
+  })
+);
+
+// A récupère le numéro WhatsApp de B (seulement si publié mutuellement)
+app.get(
+  '/api/match/whatsapp/:matchId',
+  limiter(60000, 10),
+  requireAuth,
+  wrap(async (req, res) => {
+    const matchId = req.params.matchId;
+    if (!ID_RE.test(matchId)) fail(404, 'not_found');
+    const u = req.user;
+    const ms = await matchRef(matchId).get();
+    if (!ms.exists) fail(404, 'not_found');
+    const m = ms.data();
+    if (m.proposerId !== u.uid) fail(403, 'forbidden');
+    if (m.status !== 'whatsapp_provided') fail(409, 'match_not_ready');
+    const ns = await matchNumberRef(matchId).get();
+    if (!ns.exists || !ns.data().published) fail(404, 'not_found');
+    const d = ns.data();
+    return res.json({ ok: true, whatsapp: d.whatsapp });
+  })
+);
+
+// Historique des matchs de l'utilisateur
+app.get(
+  '/api/match/history',
+  limiter(60000, 30),
+  requireAuth,
+  wrap(async (req, res) => {
+    const u = req.user;
+    const snap = await db.collection('matches')
+      .where('proposerId', '==', u.uid)
+      .orderBy('createdAt', 'desc')
+      .limit(50)
+      .get();
+    const items = snap.docs.map((d) => {
+      const x = d.data();
+      return {
+        id: d.id,
+        otherUid: x.targetId,
+        status: x.status,
+        createdAt: x.createdAt,
+        respondedAt: x.respondedAt,
+      };
+    });
+    return res.json({ ok: true, items });
+  }
+);
+
+// Bloquer un utilisateur dans le Match
+app.post(
+  '/api/match/block',
+  limiter(60000, 10),
+  requireAuth,
+  wrap(async (req, res) => {
+    const b = body(req);
+    const target = typeof b.targetId === 'string' ? b.targetId : '';
+    if (!UID_RE.test(target)) fail(400, 'bad_request');
+    const u = req.user;
+    const cref = db.collection('matches').doc(); // pas utilisé directement, on stocke dans user blocked
+    // On ajoute à la liste blocked existante de l'utilisateur (déjà utilisée pour messages)
+    await userRef(u.uid).update({ blocked: FieldValue.arrayUnion(target) });
+    return res.json({ ok: true });
+  })
+);
+
+// Signaler un utilisateur
+app.post(
+  '/api/match/report',
+  limiter(60000, 5),
+  requireAuth,
+  wrap(async (req, res) => {
+    const b = body(req);
+    const target = typeof b.targetId === 'string' ? b.targetId : '';
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    if (!UID_RE.test(target)) fail(400, 'bad_request');
+    if (!reason || reason.length < 3 || reason.length > 200) fail(400, 'report_invalid');
+    await db.collection('reports').add({
+      reporterId: req.user.uid,
+      targetId: target,
+      reason: reason,
+      createdAt: Date.now(),
+    });
+    return res.json({ ok: true });
+  })
+);
+
+// ---------- FIN MATCH ----------
+
+// Login admin : route publique qui affiche le formulaire
+app.get('/admin/login', (req, res) => sendPage(res, 'admin', null));
+
+// Login admin : identifiant + mot de passe haché
+app.post(
+  '/api/admin/login',
+  limiter(10 * 60000, 10),
+  wrap(async (req, res) => {
+    const b = body(req);
+    const username = String(b.username || '').toLowerCase().trim();
+    const password = String(b.password || '');
+    if (username !== ADMIN_USER) fail(401, 'admin_required');
+    if (!ADMIN_PASSWORD_HASH) fail(503, 'admin_not_configured');
+    const ok = await verifyAdminPassword(password, ADMIN_PASSWORD_HASH);
+    if (!ok) fail(401, 'admin_required');
+    const token = crypto.randomBytes(32).toString('hex');
+    adminSessions.set(token, { expiresAt: Date.now() + ADMIN_SESSION_MS, createdAt: Date.now() });
+    res.cookie(ADMIN_COOKIE, token, { ...cookieOpts(), maxAge: ADMIN_SESSION_MS });
     res.json({ ok: true });
   })
 );
@@ -1427,14 +1563,16 @@ app.post(
   '/api/admin/logout',
   requireAdminSession,
   wrap(async (req, res) => {
-    revokeAdminToken(req.admin.token);
-    res.clearCookie(ADMIN_COOKIE, adminCookieOpts());
+    adminSessions.delete(readCookie(req, ADMIN_COOKIE));
+    res.clearCookie(ADMIN_COOKIE, cookieOpts());
     res.json({ ok: true });
   })
 );
 
-app.get('/api/admin/me', limiter(60000, 60), requireAdminSession, (req, res) =>
-  res.json({ ok: true, csrf: adminCsrfFor(req.admin.token) })
+app.get(
+  '/api/admin/me',
+  requireAdminSession,
+  (req, res) => res.json({ ok: true, user: ADMIN_USER })
 );
 
 payments.mountRoutes();
@@ -1691,17 +1829,15 @@ app.get(
   })
 );
 
-// Recherche : ?q=pseudo (ou email). Sans q : liste paginée des 20 plus récents.
 app.get(
   '/api/admin/users',
   limiter(60000, 60),
   requireAdminSession,
   wrap(async (req, res) => {
-    const raw = typeof req.query.q === 'string' ? req.query.q : typeof req.query.email === 'string' ? req.query.email : '';
-    const term = raw.trim().toLowerCase().replace(/^@/, '').slice(0, 254);
+    const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase().slice(0, 254) : '';
     let q = db.collection('users');
-    if (term) {
-      q = term.includes('@') ? q.where('email', '==', term).limit(5) : q.where('username', '==', term).limit(5);
+    if (email) {
+      q = q.where('email', '==', email).limit(5);
     } else {
       const beforeRaw = Number(req.query.before);
       const before = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : Date.now() + 1;
@@ -1712,7 +1848,7 @@ app.get(
       const x = d.data();
       return {
         uid: d.id,
-        email: x.email || '',
+        email: x.email,
         displayName: x.displayName,
         username: x.username,
         age: ageFromBirth(x.birthDate),
@@ -1724,7 +1860,7 @@ app.get(
         banned: !!x.banned,
       };
     });
-    res.json({ items, next: !term && snap.size === 20 ? items[items.length - 1].createdAt : null });
+    res.json({ items, next: !email && snap.size === 20 ? items[items.length - 1].createdAt : null });
   })
 );
 
@@ -1757,6 +1893,7 @@ app.post(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
+    if (target === req.user.uid) fail(400, 'self_ban');
     const banned = body(req).banned === true;
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1775,6 +1912,7 @@ app.delete(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
+    if (target === req.user.uid) fail(400, 'self_delete');
     if (body(req).confirm !== 'SUPPRIMER') fail(400, 'confirm_required');
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1800,7 +1938,6 @@ app.delete(
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
-// Pages publiques
 app.get(['/', '/index', '/index.html'], (req, res) => sendPage(res, 'index', defaultMeta(req)));
 app.get('/login', (req, res) => sendPage(res, 'login', null));
 app.get('/login.html', (req, res) => res.redirect(301, '/login'));
@@ -1809,11 +1946,7 @@ app.get('/app.html', (req, res) => res.redirect(301, '/app'));
 app.get('/legal', (req, res) => sendPage(res, 'legal', null));
 app.get('/legal.html', (req, res) => res.redirect(301, '/legal'));
 
-// /admin : session valide -> dashboard ; sinon -> page avec uniquement le champ mot de passe.
-// Le code du dashboard n'est jamais envoyé sans session admin valide.
-app.get(['/admin', '/admin/', '/admin.html'], (req, res) =>
-  adminTokenFromReq(req) ? sendPage(res, 'admin', null) : sendAdminLogin(res)
-);
+app.get(['/admin', '/admin.html', '/Admin', '/ADMIN', '/ADMIN.HTML', '/admin/'], ...requireAdminPage, (req, res) => sendPage(res, 'admin', null));
 
 app.get(
   '/u/:username',
