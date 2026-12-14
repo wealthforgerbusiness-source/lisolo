@@ -1494,7 +1494,7 @@ app.get(
       };
     });
     return res.json({ ok: true, items });
-  }
+  })
 );
 
 // Bloquer un utilisateur dans le Match
