@@ -23,8 +23,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Match : constante minimale d'âge (facile à modifier)
 const MATCH_MIN_AGE = Number(process.env.MATCH_MIN_AGE || 18);
-const MATCH_DAILY_LIMIT = 5;
-const MATCH_AGE_RANGE = 5;
+const MATCH_AGE_RANGE = Number(process.env.MATCH_AGE_RANGE || 10);
 
 // SESSION_SECRET : variable d'environnement dédiée.
 const SECRET = process.env.SESSION_SECRET;
@@ -76,8 +75,8 @@ const FieldValue = admin.firestore.FieldValue;
 
 const SESSION_SECRET = SECRET || crypto.randomBytes(32).toString('hex');
 
-// Authentification admin dédiée
-const ADMIN_USER = String(process.env.ADMIN_USER || 'admin').toLowerCase();
+// Authentification admin : mot de passe seul. Le hash vit UNIQUEMENT dans ADMIN_PASSWORD_HASH (Render).
+// Format : sel$hash (scrypt N=16384, r=8, p=1, 64 octets). La session est un jeton signé (HMAC) sans état.
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 if (!ADMIN_PASSWORD_HASH && isProd) {
   console.error('[boot] ADMIN_PASSWORD_HASH manquante en production. Arrêt.');
@@ -85,11 +84,41 @@ if (!ADMIN_PASSWORD_HASH && isProd) {
 }
 const ADMIN_COOKIE = 'lisolo_admin_session';
 const ADMIN_SESSION_MS = 24 * 60 * 60 * 1000;
-const adminSessions = new Map();
+const revokedAdmin = new Map();
 
-async function hashAdminPassword(password, salt) {
+const adminSig = (x) => crypto.createHmac('sha256', SESSION_SECRET).update('admin|' + x).digest('hex');
+const adminCsrfFor = (token) => crypto.createHmac('sha256', SESSION_SECRET).update('csrf|' + token).digest('hex').slice(0, 32);
+
+function newAdminToken() {
+  const exp = Date.now() + ADMIN_SESSION_MS;
+  const p = exp + '.' + crypto.randomBytes(12).toString('hex');
+  return p + '.' + adminSig(p);
+}
+
+function adminTokenValid(token) {
+  const p = String(token || '').split('.');
+  if (p.length !== 3) return false;
+  const exp = Number(p[0]);
+  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  if (revokedAdmin.has(token)) return false;
+  const a = Buffer.from(p[2]);
+  const b = Buffer.from(adminSig(p[0] + '.' + p[1]));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function revokeAdminToken(token) {
+  const exp = Number(String(token || '').split('.')[0]);
+  if (!Number.isFinite(exp)) return;
+  revokedAdmin.set(token, exp);
+  if (revokedAdmin.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of revokedAdmin) if (v < now) revokedAdmin.delete(k);
+  }
+}
+
+function scryptHex(password, salt, len) {
   return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => err ? reject(err) : resolve(key.toString('hex')));
+    crypto.scrypt(password, salt, len, { N: 16384, r: 8, p: 1 }, (err, key) => (err ? reject(err) : resolve(key)));
   });
 }
 
@@ -97,9 +126,9 @@ async function verifyAdminPassword(password, stored) {
   try {
     const parts = String(stored).split('$');
     if (parts.length !== 2) return false;
-    const [salt, hash] = parts;
-    const key = await hashAdminPassword(password, salt);
-    return key === hash;
+    const key = await scryptHex(password, parts[0], 64);
+    const good = Buffer.from(parts[1], 'hex');
+    return good.length === key.length && crypto.timingSafeEqual(good, key);
   } catch (e) {
     return false;
   }
@@ -122,8 +151,8 @@ if (PUSH_ON) {
 const subId = (endpoint) => crypto.createHash('sha256').update(String(endpoint)).digest('hex').slice(0, 40);
 
 const LIMITS = {
-  free: { messagesPerMonth: 30, quizzes: 2, questions: 10, answersPerQuiz: 20, historyDays: 7 },
-  premium: { messagesPerMonth: null, quizzes: 100, questions: 30, answersPerQuiz: null, historyDays: null },
+  free: { messagesPerMonth: 30, quizzes: 2, questions: 10, answersPerQuiz: 20, historyDays: 7, matchPerMonth: 3, matchActive: 2 },
+  premium: { messagesPerMonth: null, quizzes: 100, questions: 30, answersPerQuiz: null, historyDays: null, matchPerMonth: 30, matchActive: 10 },
 };
 const isPremium = (u) => Number(u.planExpiresAt || 0) > Date.now();
 const limitsFor = (u) => (isPremium(u) ? LIMITS.premium : LIMITS.free);
@@ -307,6 +336,7 @@ function originOk(req) {
 }
 
 const cookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'lax', path: '/' });
+const adminCookieOpts = () => ({ httpOnly: true, secure: isProd, sameSite: 'strict', path: '/' });
 const clearCookie = (res) => res.clearCookie(COOKIE, cookieOpts());
 
 function readCookie(req, name) {
@@ -407,6 +437,11 @@ function meView(u) {
     limits: prem ? LIMITS.premium : LIMITS.free,
     usage: { messagesThisMonth: used, quizzes: u.quizCount || 0 },
     unread: u.unread || 0,
+    birthLocked: u.birthLocked === true,
+    provider: u.provider || '',
+    hasPin: u.provider === 'pin',
+    linked: Array.isArray(u.linkedProviders) ? u.linkedProviders : [],
+    matchOpen: u.matchOpen !== false,
     isAdmin: ADMIN_EMAILS.has(String(u.email).toLowerCase()),
     terms: u.terms || { version: '', at: 0 },
     price: payments.price,
@@ -461,6 +496,9 @@ async function createProfile(decoded, input, birthDate, gender, cred) {
           createdAt: now,
           terms: { version: TERMS_VERSION, at: now },
           birthDate: birthDate || '',
+          birthMD: birthDate ? String(birthDate).slice(5, 10) : '',
+          birthLocked: !!birthDate,
+          lastBirthdayYear: 0,
           ageConfirmed: !!(birthDate || input.confirmAge === true),
           banned: false,
           unread: 0,
@@ -566,36 +604,24 @@ const requireAuth = wrap(async (req, res, next) => {
   next();
 });
 
-// Session admin dédiée
-const requireAdminSession = wrap(async (req, res, next) => {
+// Session admin : cookie httpOnly signé. Protection CSRF : sur les écritures, l'en-tête X-Admin-Token
+// doit égaler le jeton dérivé de la session (fourni par GET /api/admin/me).
+function adminTokenFromReq(req) {
   const token = readCookie(req, ADMIN_COOKIE);
+  return token && adminTokenValid(token) ? token : '';
+}
+
+const requireAdminSession = wrap(async (req, res, next) => {
+  const token = adminTokenFromReq(req);
   if (!token) fail(401, 'admin_required');
-  const session = adminSessions.get(token);
-  if (!session || session.expiresAt < Date.now()) {
-    adminSessions.delete(token);
-    fail(401, 'admin_required');
-  }
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const csrf = req.get('x-admin-token') || '';
-    if (csrf !== token) fail(403, 'csrf_invalid');
+    const a = Buffer.from(String(req.get('x-admin-token') || ''));
+    const b = Buffer.from(adminCsrfFor(token));
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail(403, 'csrf_invalid');
   }
-  req.admin = session;
+  req.admin = { token };
   next();
 });
-
-// Page admin : 404 si pas de session admin valide
-const requireAdminPage = [
-  (req, res, next) => {
-    const token = readCookie(req, ADMIN_COOKIE);
-    if (!token) return res.status(404).type('text').send('Page introuvable');
-    const session = adminSessions.get(token);
-    if (!session || session.expiresAt < Date.now()) {
-      adminSessions.delete(token);
-      return res.status(404).type('text').send('Page introuvable');
-    }
-    next();
-  }
-];
 
 const pageCache = {};
 function loadPage(name) {
@@ -644,8 +670,103 @@ function sendPage(res, name, meta) {
   const nonce = res.locals.nonce;
   if (meta) html = injectMeta(html, meta);
   html = html.replace(/<script(?![^>]*\snonce=)/gi, () => `<script nonce="${nonce}"`);
-  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': name === 'admin' ? 'no-store' : 'no-cache' });
   if (name === 'admin' || name === 'login') res.set('X-Robots-Tag', 'noindex, nofollow');
+  return res.send(html);
+}
+
+// Page de connexion admin : servie à toute personne sans session valide.
+// Elle ne contient aucun élément du tableau de bord, seulement un champ mot de passe.
+const ADMIN_LOGIN_HTML = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lisolo</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F85A03">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>
+:root{--o:#F85A03;--o2:#D84C00;--tint:#FFF2EA;--ink:#1B120D;--mut:#75675F;--line:#EADFD7}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--o);color:var(--ink);display:grid;place-items:center;padding:20px;-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:380px;background:#fff;border-radius:26px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.logo{display:block;width:44px;height:41px;margin:0 auto 14px;background:var(--o);-webkit-mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat;mask:url(/images/lisolo-symbole-blanc.png) center/contain no-repeat}
+h1{font-size:22px;font-weight:800;text-align:center}
+p.sub{margin-top:6px;text-align:center;color:var(--mut);font-size:14.5px}
+form{margin-top:20px;display:grid;gap:12px}
+.inp{position:relative}
+.inp input{width:100%;height:52px;border:1.5px solid var(--line);border-radius:14px;padding:0 74px 0 16px;font:inherit;font-size:16px;outline:0;transition:border-color .2s,box-shadow .2s}
+.inp input:focus{border-color:var(--o);box-shadow:0 0 0 4px rgba(248,90,3,.15)}
+.eye{position:absolute;right:6px;top:6px;height:40px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;font-size:13.5px;font-weight:800;color:var(--o2);cursor:pointer}
+.eye:hover{background:var(--tint)}
+button.go{height:54px;border:0;border-radius:14px;background:var(--o);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 10px 22px rgba(248,90,3,.32);transition:background .2s,opacity .2s}
+button.go:hover:not(:disabled){background:var(--o2)}
+button.go:disabled{opacity:.55;cursor:not-allowed}
+.err{min-height:20px;text-align:center;color:#C0261B;font-size:14px;font-weight:700}
+</style>
+</head>
+<body>
+<main class="card">
+  <span class="logo" aria-hidden="true"></span>
+  <h1>Accès sécurisé</h1>
+  <p class="sub">Entre ton mot de passe.</p>
+  <form id="f" novalidate>
+    <div class="inp">
+      <input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" autofocus>
+      <button type="button" class="eye" id="eye">Voir</button>
+    </div>
+    <button class="go" id="go" type="submit">Se connecter</button>
+    <div class="err" id="err" role="alert" aria-live="polite"></div>
+  </form>
+</main>
+<script>
+(function () {
+  var f = document.getElementById('f');
+  var p = document.getElementById('p');
+  var go = document.getElementById('go');
+  var err = document.getElementById('err');
+  var eye = document.getElementById('eye');
+  eye.addEventListener('click', function () {
+    var show = p.type === 'password';
+    p.type = show ? 'text' : 'password';
+    eye.textContent = show ? 'Cacher' : 'Voir';
+  });
+  f.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (go.disabled) return;
+    err.textContent = '';
+    if (!p.value) { err.textContent = 'Entre ton mot de passe.'; return; }
+    go.disabled = true;
+    try {
+      var r = await fetch('/api/admin/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'lisolo' },
+        body: JSON.stringify({ password: p.value })
+      });
+      if (r.ok) { location.replace('/admin'); return; }
+      err.textContent = r.status === 429 ? 'Trop d’essais. Réessaie dans quelques minutes.' : 'Mot de passe incorrect.';
+    } catch (e) {
+      err.textContent = 'Pas de connexion internet.';
+    }
+    go.disabled = false;
+    p.select();
+  });
+})();
+</script>
+</body>
+</html>`;
+
+function sendAdminLogin(res) {
+  const nonce = res.locals.nonce;
+  const html = ADMIN_LOGIN_HTML.replace(/<script/gi, () => `<script nonce="${nonce}"`);
+  res.set({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
   return res.send(html);
 }
 
@@ -863,7 +984,10 @@ app.patch(
     if (typeof b.birthDate === 'string' && b.birthDate.trim()) {
       const birth = validateBirth(b.birthDate);
       if (birth.error) fail(400, birth.error);
+      if (u.birthDate && u.birthLocked === true) fail(403, 'birth_locked');
       updates.birthDate = birth.iso;
+      updates.birthMD = birth.iso.slice(5, 10);
+      updates.birthLocked = true;
       updates.ageConfirmed = true;
     }
     if (typeof b.gender === 'string') {
@@ -930,6 +1054,8 @@ app.delete(
     await db.recursiveDelete(userRef(u.uid));
     await db.doc('usernames/' + u.username).delete();
     await db.doc('credentials/' + u.uid).delete().catch(() => {});
+    await purgeUserMatches(u.uid).catch(() => {});
+    await purgeUserLinks(u.uid).catch(() => {});
     await auth.deleteUser(u.uid).catch(() => {});
     userCache.del(u.uid);
     profileCache.del(u.username);
@@ -1197,7 +1323,7 @@ app.post(
       if (lim.answersPerQuiz !== null && (qs.data().answers || 0) >= lim.answersPerQuiz) return 'full';
       tx.create(rref, { nickname: nick, score, total: n, at: Date.now(), from: fp });
       tx.update(qref, { answers: FieldValue.increment(1) });
-      tx.set(qref.collection('resultRequests').doc(fp), { nickname, score, total, requestedAt: Date.now(), published: false }, { merge: true });
+      tx.set(qref.collection('resultRequests').doc(fp), { nickname: nick, score, total: n, requestedAt: Date.now(), published: false }, { merge: true });
       return 'ok';
     });
     if (out === 'gone') fail(404, 'not_found');
@@ -1286,275 +1412,19 @@ app.post(
   })
 );
 
-// ---------- MATCH ----------
-function oppositeGender(g) {
-  return g === 'masculin' ? 'féminin' : 'masculin';
-}
-
-function ageClose(age1, age2) {
-  if (age1 === null || age2 === null) return false;
-  if (age1 < MATCH_MIN_AGE || age2 < MATCH_MIN_AGE) return false;
-  return Math.abs(age1 - age2) <= MATCH_AGE_RANGE;
-}
-
-function matchRef(uid) {
-  return db.collection('matches').doc(uid);
-}
-
-function matchNumberRef(matchId) {
-  return db.collection('matchNumbers').doc(matchId);
-}
-
-// Proposer un match (aléatoire, sexe opposé, âge proche, pas déjà proposé, limite jour)
-app.post(
-  '/api/match/propose',
-  limiter(60000, 30),
-  requireAuth,
-  wrap(async (req, res) => {
-    const u = req.user;
-    if (Number(u.age || 0) < MATCH_MIN_AGE || !u.gender) fail(403, 'match_age_restricted');
-    // Vérifier limite quotidienne
-    const today = dayKey();
-    const usedToday = (u.matchUsage && u.matchUsage.day === today ? u.matchUsage.count : 0);
-    if (usedToday >= MATCH_DAILY_LIMIT) fail(403, 'match_daily_limit');
-    // Chercher un candidat du sexe opposé, âge proche, pas déjà matché, pas banni
-    const opp = oppositeGender(u.gender);
-    const minAge = Math.max(MATCH_MIN_AGE, Number(u.age) - MATCH_AGE_RANGE);
-    const maxAge = Math.min(MAX_AGE, Number(u.age) + MATCH_AGE_RANGE);
-    // Récupérer tous les utilisateurs éligibles (échantillonnage simple)
-    const snap = await db.collection('users')
-      .where('gender', '==', opp)
-      .where('banned', '==', false)
-      .limit(200)
-      .get();
-    const candidates = [];
-    snap.docs.forEach((d) => {
-      const x = d.data();
-      if (x.uid === u.uid) return;
-      const age = ageFromBirth(x.birthDate);
-      if (age === null || age < minAge || age > maxAge) return;
-      // Vérifier pas déjà matché avec cet utilisateur
-      candidates.push({ uid: d.id, ...x, age });
-    });
-    if (candidates.length === 0) return res.json({ ok: true, match: null, message: 'Aucune correspondance disponible pour le moment.' });
-    // Choisir au hasard
-    const target = candidates[Math.floor(Math.random() * candidates.length)];
-    // Créer le match en attente
-    const matchId = crypto.randomBytes(16).toString('hex');
-    const now = Date.now();
-    await db.runTransaction(async (tx) => {
-      tx.create(matchRef(matchId), {
-        proposerId: u.uid,
-        targetId: target.uid,
-        status: 'pending',
-        createdAt: now,
-        respondedAt: 0,
-      });
-      // Incrémenter compteur quotidien
-      tx.update(userRef(u.uid), {
-        matchUsage: { day: today, count: usedToday + 1 },
-      });
-    });
-    matchCache.del(u.uid);
-    matchCache.del(target.uid);
-    return res.json({
-      ok: true,
-      match: {
-        id: matchId,
-        targetUid: target.uid,
-        targetName: target.displayName,
-        targetAge: target.age,
-        targetGender: target.gender,
-        createdAt: now,
-      },
-    });
-  })
-);
-
-// Répondre à une proposition de match (accepter/passer pour A, accepter/refuser pour B)
-app.post(
-  '/api/match/respond',
-  limiter(60000, 30),
-  requireAuth,
-  wrap(async (req, res) => {
-    const b = body(req);
-    const matchId = typeof b.matchId === 'string' ? b.matchId : '';
-    const action = typeof b.action === 'string' ? b.action : '';
-    if (!ID_RE.test(matchId)) fail(400, 'bad_request');
-    if (!['accept', 'pass', 'refuse'].includes(action)) fail(400, 'bad_request');
-    const u = req.user;
-    const ms = await matchRef(matchId).get();
-    if (!ms.exists) fail(404, 'not_found');
-    const m = ms.data();
-    if (m.status !== 'pending') fail(409, 'match_already_resolved');
-    if (m.proposerId !== u.uid && m.targetId !== u.uid) fail(403, 'forbidden');
-    const now = Date.now();
-    const updates = { status: action === 'pass' ? 'passed' : action === 'refuse' ? 'refused' : 'accepted', respondedAt: now };
-    if (action === 'accept' && m.targetId === u.uid) {
-      // B accepte : attendre que A accepte aussi pour révéler le numéro
-      updates.status = 'pending_b'; // intermédiaire : B a accepté, en attente d'A
-    }
-    await matchRef(matchId).update(updates);
-    matchCache.del(m.proposerId);
-    matchCache.del(m.targetId);
-    // Notification push à l'autre partie
-    try {
-      const otherUid = m.proposerId === u.uid ? m.targetId : m.proposerId;
-      const other = await getUser(otherUid);
-      if (other) {
-        const annRef = db.collection('announcements').doc();
-        await annRef.set({
-          title: action === 'accept' ? 'Nouvelle correspondance !' : 'Réponse au match',
-          body: action === 'accept'
-            ? `${u.displayName} a accepté votre match.`
-            : `${u.displayName} a ${action === 'pass' ? 'passé' : 'refusé'} votre match.`,
-          url: '/app#match',
-          createdAt: now,
-        });
-      }
-    } catch (e) {}
-    return res.json({ ok: true, status: updates.status });
-  })
-);
-
-// B entre son numéro WhatsApp (seulement si match accepté mutuellement)
-app.post(
-  '/api/match/whatsapp',
-  limiter(60000, 10),
-  requireAuth,
-  wrap(async (req, res) => {
-    const b = body(req);
-    const matchId = typeof b.matchId === 'string' ? b.matchId : '';
-    const whatsapp = typeof b.whatsapp === 'string' ? b.whatsapp.trim() : '';
-    if (!ID_RE.test(matchId)) fail(400, 'bad_request');
-    // Validation format international simple
-    if (!/^\+?[1-9]\d{7,14}$/.test(whatsapp)) fail(400, 'whatsapp_invalid');
-    const u = req.user;
-    const ms = await matchRef(matchId).get();
-    if (!ms.exists) fail(404, 'not_found');
-    const m = ms.data();
-    if (m.targetId !== u.uid) fail(403, 'forbidden');
-    if (m.status !== 'pending_b') fail(409, 'match_not_ready');
-    // Stocker le numéro côté serveur uniquement
-    await matchNumberRef(matchId).set({
-      matchId,
-      whatsapp: whatsapp,
-      providedBy: u.uid,
-      createdAt: Date.now(),
-      published: false,
-    });
-    await matchRef(matchId).update({ status: 'whatsapp_provided', whatsappProvidedAt: Date.now() });
-    matchCache.del(m.proposerId);
-    matchCache.del(m.targetId);
-    return res.json({ ok: true });
-  })
-);
-
-// A récupère le numéro WhatsApp de B (seulement si publié mutuellement)
-app.get(
-  '/api/match/whatsapp/:matchId',
-  limiter(60000, 10),
-  requireAuth,
-  wrap(async (req, res) => {
-    const matchId = req.params.matchId;
-    if (!ID_RE.test(matchId)) fail(404, 'not_found');
-    const u = req.user;
-    const ms = await matchRef(matchId).get();
-    if (!ms.exists) fail(404, 'not_found');
-    const m = ms.data();
-    if (m.proposerId !== u.uid) fail(403, 'forbidden');
-    if (m.status !== 'whatsapp_provided') fail(409, 'match_not_ready');
-    const ns = await matchNumberRef(matchId).get();
-    if (!ns.exists || !ns.data().published) fail(404, 'not_found');
-    const d = ns.data();
-    return res.json({ ok: true, whatsapp: d.whatsapp });
-  })
-);
-
-// Historique des matchs de l'utilisateur
-app.get(
-  '/api/match/history',
-  limiter(60000, 30),
-  requireAuth,
-  wrap(async (req, res) => {
-    const u = req.user;
-    const snap = await db.collection('matches')
-      .where('proposerId', '==', u.uid)
-      .orderBy('createdAt', 'desc')
-      .limit(50)
-      .get();
-    const items = snap.docs.map((d) => {
-      const x = d.data();
-      return {
-        id: d.id,
-        otherUid: x.targetId,
-        status: x.status,
-        createdAt: x.createdAt,
-        respondedAt: x.respondedAt,
-      };
-    });
-    return res.json({ ok: true, items });
-  })
-);
-
-// Bloquer un utilisateur dans le Match
-app.post(
-  '/api/match/block',
-  limiter(60000, 10),
-  requireAuth,
-  wrap(async (req, res) => {
-    const b = body(req);
-    const target = typeof b.targetId === 'string' ? b.targetId : '';
-    if (!UID_RE.test(target)) fail(400, 'bad_request');
-    const u = req.user;
-    const cref = db.collection('matches').doc(); // pas utilisé directement, on stocke dans user blocked
-    // On ajoute à la liste blocked existante de l'utilisateur (déjà utilisée pour messages)
-    await userRef(u.uid).update({ blocked: FieldValue.arrayUnion(target) });
-    return res.json({ ok: true });
-  })
-);
-
-// Signaler un utilisateur
-app.post(
-  '/api/match/report',
-  limiter(60000, 5),
-  requireAuth,
-  wrap(async (req, res) => {
-    const b = body(req);
-    const target = typeof b.targetId === 'string' ? b.targetId : '';
-    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
-    if (!UID_RE.test(target)) fail(400, 'bad_request');
-    if (!reason || reason.length < 3 || reason.length > 200) fail(400, 'report_invalid');
-    await db.collection('reports').add({
-      reporterId: req.user.uid,
-      targetId: target,
-      reason: reason,
-      createdAt: Date.now(),
-    });
-    return res.json({ ok: true });
-  })
-);
-
-// ---------- FIN MATCH ----------
-
-// Login admin : route publique qui affiche le formulaire
-app.get('/admin/login', (req, res) => sendPage(res, 'admin', null));
-
-// Login admin : identifiant + mot de passe haché
+// ---------- Connexion admin (mot de passe seul) ----------
 app.post(
   '/api/admin/login',
-  limiter(10 * 60000, 10),
+  limiter(10 * 60000, 8),
   wrap(async (req, res) => {
-    const b = body(req);
-    const username = String(b.username || '').toLowerCase().trim();
-    const password = String(b.password || '');
-    if (username !== ADMIN_USER) fail(401, 'admin_required');
+    const password = typeof body(req).password === 'string' ? body(req).password.slice(0, 200) : '';
     if (!ADMIN_PASSWORD_HASH) fail(503, 'admin_not_configured');
-    const ok = await verifyAdminPassword(password, ADMIN_PASSWORD_HASH);
-    if (!ok) fail(401, 'admin_required');
-    const token = crypto.randomBytes(32).toString('hex');
-    adminSessions.set(token, { expiresAt: Date.now() + ADMIN_SESSION_MS, createdAt: Date.now() });
-    res.cookie(ADMIN_COOKIE, token, { ...cookieOpts(), maxAge: ADMIN_SESSION_MS });
+    const ok = password.length > 0 && (await verifyAdminPassword(password, ADMIN_PASSWORD_HASH));
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 600));
+      fail(401, 'admin_required');
+    }
+    res.cookie(ADMIN_COOKIE, newAdminToken(), { ...adminCookieOpts(), maxAge: ADMIN_SESSION_MS });
     res.json({ ok: true });
   })
 );
@@ -1563,16 +1433,160 @@ app.post(
   '/api/admin/logout',
   requireAdminSession,
   wrap(async (req, res) => {
-    adminSessions.delete(readCookie(req, ADMIN_COOKIE));
-    res.clearCookie(ADMIN_COOKIE, cookieOpts());
+    revokeAdminToken(req.admin.token);
+    res.clearCookie(ADMIN_COOKIE, adminCookieOpts());
     res.json({ ok: true });
   })
 );
 
-app.get(
-  '/api/admin/me',
-  requireAdminSession,
-  (req, res) => res.json({ ok: true, user: ADMIN_USER })
+app.get('/api/admin/me', limiter(60000, 60), requireAdminSession, (req, res) =>
+  res.json({ ok: true, csrf: adminCsrfFor(req.admin.token) })
+);
+
+// ---------- Connexion Google / Apple ----------
+const AUTH_PROVIDERS = new Set(['google.com', 'apple.com']);
+
+async function verifyProviderToken(raw) {
+  const token = typeof raw === 'string' && raw.length > 100 && raw.length < 4096 ? raw : fail(400, 'bad_request');
+  let decoded;
+  try {
+    decoded = await auth.verifyIdToken(token);
+  } catch (e) {
+    fail(401, 'invalid_token');
+  }
+  const provider = decoded.firebase && decoded.firebase.sign_in_provider;
+  if (!AUTH_PROVIDERS.has(provider)) fail(400, 'provider_unsupported');
+  if (Date.now() / 1000 - Number(decoded.auth_time || 0) > 300) fail(401, 'recent_login_required');
+  return { decoded, provider };
+}
+
+// Ouvre une session à partir d'un compte Google ou Apple.
+// Si ce compte Google/Apple a été lié à un compte pseudo + code, c'est ce compte qui est ouvert (récupération).
+// Sinon, un nouveau profil est créé à partir du pseudo, de la date de naissance et du sexe fournis.
+app.post(
+  '/api/auth/session',
+  limiter(10 * 60000, 60),
+  wrap(async (req, res) => {
+    const b = body(req);
+    const { decoded, provider } = await verifyProviderToken(b.idToken);
+    let uid = decoded.uid;
+    const link = await db.doc('authLinks/' + decoded.uid).get();
+    if (link.exists) {
+      const linked = String(link.data().uid || '');
+      if (UID_RE.test(linked)) uid = linked;
+    }
+    userCache.del(uid);
+    let u = await getUser(uid);
+    let isNew = false;
+    if (!u) {
+      if (b.acceptTerms !== true || b.confirmAge !== true || typeof b.username !== 'string') {
+        return res.status(428).json({ error: 'profile_required' });
+      }
+      const uname = normUsername(b.username);
+      if (!USERNAME_RE.test(uname) || RESERVED.has(uname)) fail(400, 'username_invalid');
+      const birth = validateBirth(b.birthDate || '');
+      if (birth.error) fail(400, birth.error);
+      const g = validateGender(b.gender);
+      if (g.error) fail(400, g.error);
+      const created = await createProfile(
+        { uid, name: uname, email: decoded.email, firebase: { sign_in_provider: provider } },
+        { username: uname, confirmAge: true },
+        birth.iso,
+        g.gender,
+        null
+      );
+      userCache.del(uid);
+      if (created) {
+        bump('users');
+        isNew = true;
+      }
+      u = await getUser(uid);
+      if (!u) fail(500, 'server_error');
+    }
+    if (u.banned) fail(403, 'banned');
+    const cookie = await mintSession(uid);
+    res.cookie(COOKIE, cookie, { ...cookieOpts(), maxAge: SESSION_MS });
+    res.json({ ok: true, isNew, username: u.username });
+  })
+);
+
+app.post('/api/auth/logout', (req, res) => {
+  clearCookie(res);
+  res.json({ ok: true });
+});
+
+// Lie un compte Google ou Apple au compte connecté, pour pouvoir le récupérer si le code est oublié.
+app.post(
+  '/api/me/link',
+  limiter(60000, 10),
+  requireAuth,
+  byUser(3600000, 10),
+  wrap(async (req, res) => {
+    const { decoded, provider } = await verifyProviderToken(body(req).idToken);
+    const me = req.user;
+    if (decoded.uid === me.uid) fail(409, 'already_linked');
+    const own = await userRef(decoded.uid).get();
+    if (own.exists) fail(409, 'link_has_account');
+    const dup = await db.collection('authLinks').where('uid', '==', me.uid).where('provider', '==', provider).limit(1).get();
+    if (!dup.empty) fail(409, 'already_linked');
+    try {
+      await db.doc('authLinks/' + decoded.uid).create({ uid: me.uid, provider, createdAt: Date.now() });
+    } catch (e) {
+      fail(409, 'link_taken');
+    }
+    await userRef(me.uid).update({ linkedProviders: FieldValue.arrayUnion(provider) });
+    userCache.del(me.uid);
+    res.json({ ok: true });
+  })
+);
+
+async function pinAttempt(uid, pin) {
+  const cref = db.doc('credentials/' + uid);
+  return db.runTransaction(async (tx) => {
+    const cs = await tx.get(cref);
+    if (!cs.exists) return 'bad';
+    const c = cs.data();
+    const now = Date.now();
+    if (Number(c.lockUntil || 0) > now) return 'locked';
+    if (await verifyPin(pin, c)) {
+      if (c.fails || c.lockUntil) tx.update(cref, { fails: 0, lockUntil: 0 });
+      return 'ok';
+    }
+    const fails = Number(c.fails || 0) + 1;
+    if (fails >= 5) {
+      tx.update(cref, { fails: 0, lockUntil: now + 15 * 60000 });
+      return 'locked';
+    }
+    tx.update(cref, { fails });
+    return 'bad';
+  });
+}
+
+// Changement du code secret : avec l'ancien code, ou en confirmant avec le compte Google/Apple lié.
+app.post(
+  '/api/me/pin',
+  limiter(60000, 10),
+  requireAuth,
+  byUser(3600000, 10),
+  wrap(async (req, res) => {
+    const b = body(req);
+    const newPin = checkPin(b.newPin);
+    const cs = await db.doc('credentials/' + req.user.uid).get();
+    if (!cs.exists) fail(400, 'no_pin');
+    if (typeof b.currentPin === 'string' && b.currentPin) {
+      if (!/^\d{4,6}$/.test(b.currentPin)) fail(400, 'pin_invalid');
+      const r = await pinAttempt(req.user.uid, b.currentPin);
+      if (r === 'locked') fail(429, 'pin_locked');
+      if (r !== 'ok') fail(401, 'bad_credentials');
+    } else {
+      const { decoded } = await verifyProviderToken(b.idToken);
+      const l = await db.doc('authLinks/' + decoded.uid).get();
+      if (!l.exists || l.data().uid !== req.user.uid) fail(403, 'forbidden');
+    }
+    const cred = await hashPin(newPin);
+    await db.doc('credentials/' + req.user.uid).update({ salt: cred.salt, hash: cred.hash, fails: 0, lockUntil: 0, changedAt: Date.now() });
+    res.json({ ok: true });
+  })
 );
 
 payments.mountRoutes();
@@ -1620,6 +1634,72 @@ app.post(
   })
 );
 
+async function broadcast(title, text, url) {
+  const payload = JSON.stringify({ title, body: text, url, tag: 'lisolo-' + Date.now() });
+  await db.collection('announcements').doc().set({ title, body: text, url, createdAt: Date.now() });
+  annCache.del('list');
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+  let last = null;
+  for (let page = 0; PUSH_ON && page < 100; page++) {
+    let q = db.collection('pushSubs').orderBy(admin.firestore.FieldPath.documentId()).limit(200);
+    if (last) q = q.startAfter(last);
+    const snap = await q.get();
+    for (let i = 0; i < snap.docs.length; i += 20) {
+      await Promise.all(
+        snap.docs.slice(i, i + 20).map(async (d) => {
+          const s = d.data();
+          try {
+            await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, payload, { TTL: 86400, urgency: 'normal' });
+            sent += 1;
+          } catch (e) {
+            if (e && (e.statusCode === 404 || e.statusCode === 410)) {
+              removed += 1;
+              await d.ref.delete().catch(() => {});
+            } else {
+              failed += 1;
+            }
+          }
+        })
+      );
+    }
+    if (snap.size < 200) break;
+    last = snap.docs[snap.docs.length - 1];
+  }
+  return { sent, failed, removed };
+}
+
+// Notification personnelle : liste de l'utilisateur + alerte sur ses appareils.
+const safeInternalUrl = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') && u.length <= 300 && !/\s/.test(u) ? u : '/app');
+
+async function pushToUser(uid, payload) {
+  if (!PUSH_ON) return;
+  const snap = await db.collection('pushSubs').where('uid', '==', uid).limit(10).get();
+  await Promise.all(
+    snap.docs.map(async (d) => {
+      const s = d.data();
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, payload, { TTL: 86400, urgency: 'normal' });
+      } catch (e) {
+        if (e && (e.statusCode === 404 || e.statusCode === 410)) await d.ref.delete().catch(() => {});
+      }
+    })
+  );
+}
+
+async function notifyUser(uid, title, text, url) {
+  try {
+    const t = clean(title).slice(0, 60);
+    const b = clean(text).slice(0, 200);
+    const u = safeInternalUrl(url);
+    await userRef(uid).collection('notifs').add({ title: t, body: b, url: u, createdAt: Date.now() });
+    await pushToUser(uid, JSON.stringify({ title: t, body: b, url: u, tag: 'lisolo-' + Date.now() }));
+  } catch (e) {
+    console.error('[notify]', e && e.message);
+  }
+}
+
 app.post(
   '/api/admin/notify',
   limiter(60000, 5),
@@ -1632,40 +1712,8 @@ app.post(
     if (!url) url = '/app';
     const relative = url.startsWith('/') && !url.startsWith('//');
     if (url.length > 300 || /\s/.test(url) || !(relative || /^https:\/\/\S+$/i.test(url))) fail(400, 'notify_invalid');
-    const payload = JSON.stringify({ title, body: text, url, tag: 'lisolo-' + Date.now() });
-    const annRef = db.collection('announcements').doc();
-    await annRef.set({ title, body: text, url, createdAt: Date.now() });
-    annCache.del('list');
-    let sent = 0;
-    let failed = 0;
-    let removed = 0;
-    let last = null;
-    for (let page = 0; PUSH_ON && page < 100; page++) {
-      let q = db.collection('pushSubs').orderBy(admin.firestore.FieldPath.documentId()).limit(200);
-      if (last) q = q.startAfter(last);
-      const snap = await q.get();
-      for (let i = 0; i < snap.docs.length; i += 20) {
-        await Promise.all(
-          snap.docs.slice(i, i + 20).map(async (d) => {
-            const s = d.data();
-            try {
-              await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, payload, { TTL: 86400, urgency: 'normal' });
-              sent += 1;
-            } catch (e) {
-              if (e && (e.statusCode === 404 || e.statusCode === 410)) {
-                removed += 1;
-                await d.ref.delete().catch(() => {});
-              } else {
-                failed += 1;
-              }
-            }
-          })
-        );
-      }
-      if (snap.size < 200) break;
-      last = snap.docs[snap.docs.length - 1];
-    }
-    res.json({ ok: true, saved: true, push: PUSH_ON, sent, failed, removed });
+    const r = await broadcast(title, text, url);
+    res.json({ ok: true, saved: true, push: PUSH_ON, ...r });
   })
 );
 
@@ -1703,10 +1751,10 @@ app.get(
   wrap(async (req, res) => {
     const u = req.user;
     const seenAt = Number(u.notifSeenAt) || Number(u.createdAt) || 0;
-    let items = annCache.get('list');
-    if (!items) {
+    let ann = annCache.get('list');
+    if (!ann) {
       const snap = await db.collection('announcements').orderBy('createdAt', 'desc').limit(20).get();
-      items = annCache.set(
+      ann = annCache.set(
         'list',
         snap.docs.map((d) => {
           const x = d.data();
@@ -1714,6 +1762,12 @@ app.get(
         })
       );
     }
+    const ps = await userRef(u.uid).collection('notifs').orderBy('createdAt', 'desc').limit(20).get();
+    const mine = ps.docs.map((d) => {
+      const x = d.data();
+      return { id: d.id, title: x.title, body: x.body, url: x.url || '/app', createdAt: x.createdAt, personal: true };
+    });
+    const items = ann.concat(mine).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
     res.json({ items, unseen: items.filter((i) => i.createdAt > seenAt).length, seenAt });
   })
 );
@@ -1834,10 +1888,11 @@ app.get(
   limiter(60000, 60),
   requireAdminSession,
   wrap(async (req, res) => {
-    const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase().slice(0, 254) : '';
+    const raw = typeof req.query.q === 'string' ? req.query.q : typeof req.query.email === 'string' ? req.query.email : '';
+    const email = raw.trim().toLowerCase().replace(/^@/, '').slice(0, 254);
     let q = db.collection('users');
     if (email) {
-      q = q.where('email', '==', email).limit(5);
+      q = email.includes('@') ? q.where('email', '==', email).limit(5) : q.where('username', '==', email).limit(5);
     } else {
       const beforeRaw = Number(req.query.before);
       const before = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : Date.now() + 1;
@@ -1848,7 +1903,7 @@ app.get(
       const x = d.data();
       return {
         uid: d.id,
-        email: x.email,
+        email: x.email || '',
         displayName: x.displayName,
         username: x.username,
         age: ageFromBirth(x.birthDate),
@@ -1893,7 +1948,6 @@ app.post(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
-    if (target === req.user.uid) fail(400, 'self_ban');
     const banned = body(req).banned === true;
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1912,7 +1966,6 @@ app.delete(
   wrap(async (req, res) => {
     const target = req.params.uid;
     if (!UID_RE.test(target)) fail(400, 'bad_request');
-    if (target === req.user.uid) fail(400, 'self_delete');
     if (body(req).confirm !== 'SUPPRIMER') fail(400, 'confirm_required');
     const s = await userRef(target).get();
     if (!s.exists) fail(404, 'not_found');
@@ -1928,6 +1981,8 @@ app.delete(
     await db.recursiveDelete(userRef(target));
     if (u.username) await db.doc('usernames/' + u.username).delete().catch(() => {});
     await db.doc('credentials/' + target).delete().catch(() => {});
+    await purgeUserMatches(target).catch(() => {});
+    await purgeUserLinks(target).catch(() => {});
     await auth.deleteUser(target).catch((e) => console.error('[admin delete]', e.message));
     userCache.del(target);
     if (u.username) profileCache.del(u.username);
@@ -1935,6 +1990,687 @@ app.delete(
     res.json({ ok: true });
   })
 );
+
+// ---------- Match ----------
+// Étapes : requested -> quiz -> play -> decide -> contact -> done (ou ended).
+// Toutes les transitions se font côté serveur, dans des transactions, et seuls les deux participants y ont accès.
+const MATCH_TTL = 7 * DAY;
+const MATCH_ACTIVE = new Set(['requested', 'quiz', 'play', 'decide', 'contact']);
+const matchesRef = () => db.collection('matches');
+const WA_RE = /^\+[1-9]\d{7,14}$/;
+
+const matchRole = (m, uid) => (m.aUid === uid ? 'a' : m.bUid === uid ? 'b' : '');
+const isLive = (m) => MATCH_ACTIVE.has(m.status) && Number(m.expiresAt || 0) >= Date.now();
+
+function matchView(m, id, uid) {
+  const r = matchRole(m, uid);
+  if (!r) return null;
+  const o = r === 'a' ? 'b' : 'a';
+  const R = r.toUpperCase();
+  const O = o.toUpperCase();
+  const myQuiz = m['quiz' + R] || null;
+  const otQuiz = m['quiz' + O] || null;
+  const myAns = m['ans' + R] || null;
+  const otAns = m['ans' + O] || null;
+  const status = m.status === 'ended' || isLive(m) || m.status === 'done' ? m.status : 'ended';
+  const v = {
+    id,
+    status,
+    role: r,
+    endReason: status === 'ended' ? m.endReason || (MATCH_ACTIVE.has(m.status) ? 'expired' : '') : '',
+    createdAt: m.createdAt,
+    updatedAt: m.updatedAt,
+    expiresAt: m.expiresAt,
+    other: { name: m[o + 'Name'], age: m[o + 'Age'], gender: m[o + 'Gender'] },
+    myQuizReady: !!myQuiz,
+    otherQuizReady: !!otQuiz,
+    iAnswered: !!myAns,
+    otherAnswered: !!otAns,
+    myDecision: m['dec' + R] || '',
+  };
+  if (status === 'play' && otQuiz && !myAns) {
+    v.toAnswer = { title: otQuiz.title, questions: otQuiz.questions.map((q) => ({ q: q.q, options: q.options })) };
+  }
+  if (myAns && otAns) {
+    v.scores = { mine: { score: myAns.score, total: myAns.total }, theirs: { score: otAns.score, total: otAns.total } };
+  }
+  if (status === 'contact') v.iSubmitted = !!m['wa' + R];
+  if (status === 'done') {
+    v.myWhatsapp = m['wa' + R] || '';
+    v.otherWhatsapp = m['wa' + O] || '';
+  }
+  return v;
+}
+
+function matchLimitsInfo(u, matches) {
+  const lim = limitsFor(u);
+  const used = u.matchUsage && u.matchUsage.month === monthKey() ? Number(u.matchUsage.count || 0) : 0;
+  const active = matches.filter(isLive).length;
+  return { used, limit: lim.matchPerMonth, active, activeLimit: lim.matchActive };
+}
+
+async function myMatches(uid) {
+  const snap = await matchesRef().where('p', 'array-contains', uid).limit(100).get();
+  const now = Date.now();
+  const batch = db.batch();
+  let dirty = false;
+  const rows = snap.docs.map((d) => {
+    const m = d.data();
+    if (MATCH_ACTIVE.has(m.status) && Number(m.expiresAt || 0) < now) {
+      batch.update(d.ref, { status: 'ended', endReason: 'expired', updatedAt: now });
+      m.status = 'ended';
+      m.endReason = 'expired';
+      dirty = true;
+    }
+    return { id: d.id, m };
+  });
+  if (dirty) await batch.commit().catch(() => {});
+  return rows;
+}
+
+async function txMatch(tx, id, uid) {
+  const ref = matchesRef().doc(id);
+  const s = await tx.get(ref);
+  if (!s.exists) throw new HttpError(404, 'not_found');
+  const m = s.data();
+  const r = matchRole(m, uid);
+  if (!r) throw new HttpError(404, 'not_found');
+  return { ref, m, r, o: r === 'a' ? 'b' : 'a' };
+}
+
+function expireIfNeeded(tx, ref, m) {
+  if (MATCH_ACTIVE.has(m.status) && Number(m.expiresAt || 0) < Date.now()) {
+    tx.update(ref, { status: 'ended', endReason: 'expired', updatedAt: Date.now() });
+    return true;
+  }
+  return false;
+}
+
+const matchId = (req) => (ID_RE.test(req.params.id) ? req.params.id : fail(404, 'not_found'));
+
+async function purgeUserMatches(uid) {
+  const snap = await matchesRef().where('p', 'array-contains', uid).limit(500).get();
+  await Promise.all(snap.docs.map((d) => d.ref.delete().catch(() => {})));
+}
+
+async function purgeUserLinks(uid) {
+  const snap = await db.collection('authLinks').where('uid', '==', uid).get();
+  await Promise.all(snap.docs.map((d) => d.ref.delete().catch(() => {})));
+}
+
+app.get(
+  '/api/match',
+  limiter(60000, 60),
+  requireAuth,
+  wrap(async (req, res) => {
+    const u = req.user;
+    const rows = await myMatches(u.uid);
+    const age = ageFromBirth(u.birthDate);
+    const items = rows
+      .map((r) => matchView(r.m, r.id, u.uid))
+      .filter(Boolean)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const live = items.filter((i) => MATCH_ACTIVE.has(i.status) || i.status === 'done');
+    const past = items.filter((i) => !MATCH_ACTIVE.has(i.status) && i.status !== 'done').slice(0, 8);
+    res.json({
+      ok: true,
+      open: u.matchOpen !== false,
+      minAge: MATCH_MIN_AGE,
+      eligible: age !== null && age >= MATCH_MIN_AGE && (u.gender === 'masculin' || u.gender === 'féminin'),
+      usage: matchLimitsInfo(u, rows.map((r) => r.m)),
+      items: live.concat(past),
+    });
+  })
+);
+
+app.post(
+  '/api/match/settings',
+  limiter(60000, 20),
+  requireAuth,
+  wrap(async (req, res) => {
+    await userRef(req.user.uid).update({ matchOpen: body(req).open !== false });
+    userCache.del(req.user.uid);
+    res.json({ ok: true });
+  })
+);
+
+// Une demande : un profil du sexe opposé, majeur, d'âge proche, qui accepte les demandes, jamais rencontré.
+app.post(
+  '/api/match/request',
+  limiter(60000, 10),
+  requireAuth,
+  byUser(3600000, 20),
+  wrap(async (req, res) => {
+    const u = req.user;
+    const age = ageFromBirth(u.birthDate);
+    if (age === null || age < MATCH_MIN_AGE) fail(403, 'match_age_restricted');
+    if (u.gender !== 'masculin' && u.gender !== 'féminin') fail(403, 'match_profile_incomplete');
+    const lim = limitsFor(u);
+    const month = monthKey();
+    const used = u.matchUsage && u.matchUsage.month === month ? Number(u.matchUsage.count || 0) : 0;
+    if (used >= lim.matchPerMonth) fail(403, 'match_limit');
+
+    const rows = await myMatches(u.uid);
+    if (rows.filter((r) => isLive(r.m)).length >= lim.matchActive) fail(403, 'match_active_limit');
+    const seen = new Set(rows.map((r) => (r.m.aUid === u.uid ? r.m.bUid : r.m.aUid)));
+    const myBlocked = new Set(Array.isArray(u.matchBlocked) ? u.matchBlocked : []);
+
+    const opp = u.gender === 'masculin' ? 'féminin' : 'masculin';
+    const minAge = Math.max(MATCH_MIN_AGE, age - MATCH_AGE_RANGE);
+    const maxAge = Math.min(MAX_AGE, age + MATCH_AGE_RANGE);
+    const snap = await db.collection('users').where('gender', '==', opp).where('banned', '==', false).limit(400).get();
+    const cands = [];
+    snap.docs.forEach((d) => {
+      if (d.id === u.uid || seen.has(d.id) || myBlocked.has(d.id)) return;
+      const x = d.data();
+      if (x.matchOpen === false) return;
+      if (Array.isArray(x.matchBlocked) && x.matchBlocked.includes(u.uid)) return;
+      const a = ageFromBirth(x.birthDate);
+      if (a === null || a < minAge || a > maxAge) return;
+      cands.push({ uid: d.id, name: x.displayName, age: a, gender: x.gender });
+    });
+    if (!cands.length) return res.json({ ok: true, found: false });
+
+    const t = cands[crypto.randomInt(cands.length)];
+    const mref = matchesRef().doc();
+    const now = Date.now();
+    const out = await db.runTransaction(async (tx) => {
+      const us = await tx.get(userRef(u.uid));
+      const ud = us.data();
+      const usedNow = ud.matchUsage && ud.matchUsage.month === month ? Number(ud.matchUsage.count || 0) : 0;
+      if (usedNow >= limitsFor(ud).matchPerMonth) return 'limit';
+      tx.create(mref, {
+        p: [u.uid, t.uid],
+        aUid: u.uid,
+        bUid: t.uid,
+        aName: u.displayName,
+        bName: t.name,
+        aAge: age,
+        bAge: t.age,
+        aGender: u.gender,
+        bGender: t.gender,
+        status: 'requested',
+        endReason: '',
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: now + MATCH_TTL,
+        quizA: null,
+        quizB: null,
+        ansA: null,
+        ansB: null,
+        decA: '',
+        decB: '',
+        waA: '',
+        waB: '',
+      });
+      tx.update(userRef(u.uid), { matchUsage: { month, count: usedNow + 1 } });
+      return 'ok';
+    });
+    if (out === 'limit') fail(403, 'match_limit');
+    userCache.del(u.uid);
+    await notifyUser(t.uid, 'Demande de match', `${u.displayName} (${age} ans) te propose un match. Accepte pour commencer.`, '/app#match');
+    res.json({ ok: true, found: true, id: mref.id });
+  })
+);
+
+app.post(
+  '/api/match/:id/respond',
+  limiter(60000, 30),
+  requireAuth,
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const accept = body(req).accept === true;
+    const u = req.user;
+    if (accept) {
+      const rows = await myMatches(u.uid);
+      if (rows.filter((r) => isLive(r.m) && r.m.status !== 'requested').length >= limitsFor(u).matchActive) fail(403, 'match_active_limit');
+    }
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, r } = await txMatch(tx, id, u.uid);
+      if (r !== 'b') throw new HttpError(403, 'forbidden');
+      if (expireIfNeeded(tx, ref, m)) return { s: 'expired' };
+      if (m.status !== 'requested') throw new HttpError(409, 'match_state');
+      const now = Date.now();
+      if (accept) tx.update(ref, { status: 'quiz', updatedAt: now, expiresAt: now + MATCH_TTL });
+      else tx.update(ref, { status: 'ended', endReason: 'declined', updatedAt: now });
+      return { s: accept ? 'quiz' : 'declined', aUid: m.aUid };
+    });
+    if (out.s === 'expired') fail(410, 'match_expired');
+    if (accept) await notifyUser(out.aUid, 'Match accepté', `${u.displayName} a accepté. Crée ton quiz pour continuer.`, '/app#match');
+    else await notifyUser(out.aUid, 'Demande de match', 'Ta demande de match n’a pas abouti.', '/app#match');
+    res.json({ ok: true, status: out.s });
+  })
+);
+
+app.post(
+  '/api/match/:id/quiz',
+  limiter(60000, 20),
+  requireAuth,
+  byUser(3600000, 60),
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const u = req.user;
+    const questions = parseQuestions(body(req).questions, Math.min(10, limitsFor(u).questions));
+    if (questions.length < 3) fail(400, 'questions_invalid');
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, r, o } = await txMatch(tx, id, u.uid);
+      if (expireIfNeeded(tx, ref, m)) return { s: 'expired' };
+      if (m.status !== 'quiz' || m['quiz' + r.toUpperCase()]) throw new HttpError(409, 'match_state');
+      const now = Date.now();
+      const both = !!m['quiz' + o.toUpperCase()];
+      const upd = { updatedAt: now, expiresAt: now + MATCH_TTL };
+      upd['quiz' + r.toUpperCase()] = { title: 'Le quiz de ' + m[r + 'Name'], questions, createdAt: now };
+      if (both) upd.status = 'play';
+      tx.update(ref, upd);
+      return { s: both ? 'play' : 'quiz', other: m[o + 'Uid'] };
+    });
+    if (out.s === 'expired') fail(410, 'match_expired');
+    if (out.s === 'play') {
+      await notifyUser(out.other, 'Les quiz sont prêts', 'Réponds au quiz de ton match.', '/app#match');
+      await notifyUser(u.uid, 'Les quiz sont prêts', 'Réponds au quiz de ton match.', '/app#match');
+    } else {
+      await notifyUser(out.other, 'Match', `${u.displayName} a créé son quiz. À toi de créer le tien.`, '/app#match');
+    }
+    res.json({ ok: true, status: out.s });
+  })
+);
+
+app.post(
+  '/api/match/:id/answers',
+  limiter(60000, 20),
+  requireAuth,
+  byUser(3600000, 60),
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const u = req.user;
+    const answers = body(req).answers;
+    if (!Array.isArray(answers) || answers.length > 10) fail(400, 'answers_invalid');
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, r, o } = await txMatch(tx, id, u.uid);
+      if (expireIfNeeded(tx, ref, m)) return { s: 'expired' };
+      const R = r.toUpperCase();
+      const O = o.toUpperCase();
+      const quiz = m['quiz' + O];
+      if (m.status !== 'play' || !quiz || m['ans' + R]) throw new HttpError(409, 'match_state');
+      if (answers.length !== quiz.questions.length) throw new HttpError(400, 'answers_invalid');
+      let score = 0;
+      answers.forEach((a, i) => {
+        if (!Number.isInteger(a) || a < 0 || a >= quiz.questions[i].options.length) throw new HttpError(400, 'answers_invalid');
+        if (a === quiz.questions[i].correct) score += 1;
+      });
+      const now = Date.now();
+      const both = !!m['ans' + O];
+      const upd = { updatedAt: now, expiresAt: now + MATCH_TTL };
+      upd['ans' + R] = { answers, score, total: quiz.questions.length, at: now };
+      if (both) upd.status = 'decide';
+      tx.update(ref, upd);
+      return { s: both ? 'decide' : 'play', other: m[o + 'Uid'] };
+    });
+    if (out.s === 'expired') fail(410, 'match_expired');
+    if (out.s === 'decide') {
+      await notifyUser(out.other, 'Résultats disponibles', 'Découvre les scores et choisis : match ou pas match.', '/app#match');
+      await notifyUser(u.uid, 'Résultats disponibles', 'Découvre les scores et choisis : match ou pas match.', '/app#match');
+    } else {
+      await notifyUser(out.other, 'Match', `${u.displayName} a répondu à ton quiz.`, '/app#match');
+    }
+    res.json({ ok: true, status: out.s });
+  })
+);
+
+app.post(
+  '/api/match/:id/decide',
+  limiter(60000, 20),
+  requireAuth,
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const u = req.user;
+    const decision = body(req).decision;
+    if (decision !== 'match' && decision !== 'pass') fail(400, 'bad_request');
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, r, o } = await txMatch(tx, id, u.uid);
+      if (expireIfNeeded(tx, ref, m)) return { s: 'expired' };
+      const R = r.toUpperCase();
+      const O = o.toUpperCase();
+      if (m.status !== 'decide' || m['dec' + R]) throw new HttpError(409, 'match_state');
+      const now = Date.now();
+      const upd = { updatedAt: now, expiresAt: now + MATCH_TTL };
+      upd['dec' + R] = decision;
+      let s = 'decide';
+      if (decision === 'pass') {
+        upd.status = 'ended';
+        upd.endReason = 'passed';
+        s = 'ended';
+      } else if (m['dec' + O] === 'match') {
+        upd.status = 'contact';
+        s = 'contact';
+      }
+      tx.update(ref, upd);
+      return { s, other: m[o + 'Uid'] };
+    });
+    if (out.s === 'expired') fail(410, 'match_expired');
+    if (out.s === 'ended') await notifyUser(out.other, 'Match', 'Le match n’a pas abouti.', '/app#match');
+    if (out.s === 'contact') {
+      await notifyUser(out.other, 'C’est un match !', 'Vous avez tous les deux dit oui. Entre ton numéro WhatsApp.', '/app#match');
+      await notifyUser(u.uid, 'C’est un match !', 'Vous avez tous les deux dit oui. Entre ton numéro WhatsApp.', '/app#match');
+    }
+    res.json({ ok: true, status: out.s });
+  })
+);
+
+app.post(
+  '/api/match/:id/whatsapp',
+  limiter(60000, 10),
+  requireAuth,
+  byUser(3600000, 20),
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const u = req.user;
+    const raw = typeof body(req).whatsapp === 'string' ? body(req).whatsapp : '';
+    const num = raw.replace(/[\s\-().]/g, '');
+    if (!WA_RE.test(num)) fail(400, 'whatsapp_invalid');
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, r, o } = await txMatch(tx, id, u.uid);
+      if (expireIfNeeded(tx, ref, m)) return { s: 'expired' };
+      const R = r.toUpperCase();
+      const O = o.toUpperCase();
+      if (m.status !== 'contact' || m['wa' + R]) throw new HttpError(409, 'match_state');
+      const now = Date.now();
+      const both = !!m['wa' + O];
+      const upd = { updatedAt: now };
+      upd['wa' + R] = num;
+      if (both) upd.status = 'done';
+      tx.update(ref, upd);
+      return { s: both ? 'done' : 'contact', other: m[o + 'Uid'] };
+    });
+    if (out.s === 'expired') fail(410, 'match_expired');
+    if (out.s === 'done') {
+      await notifyUser(out.other, 'Numéros disponibles', 'Vous pouvez maintenant vous écrire sur WhatsApp.', '/app#match');
+      await notifyUser(u.uid, 'Numéros disponibles', 'Vous pouvez maintenant vous écrire sur WhatsApp.', '/app#match');
+    } else {
+      await notifyUser(out.other, 'Match', `${u.displayName} a donné son numéro. Donne le tien pour voir le sien.`, '/app#match');
+    }
+    res.json({ ok: true, status: out.s });
+  })
+);
+
+// Quitter un match (et éventuellement bloquer ou signaler l'autre personne). Les numéros sont effacés.
+app.post(
+  '/api/match/:id/end',
+  limiter(60000, 20),
+  requireAuth,
+  wrap(async (req, res) => {
+    const id = matchId(req);
+    const u = req.user;
+    const b = body(req);
+    const out = await db.runTransaction(async (tx) => {
+      const { ref, m, o } = await txMatch(tx, id, u.uid);
+      if (m.status !== 'ended') {
+        tx.update(ref, { status: 'ended', endReason: 'cancelled', updatedAt: Date.now(), waA: '', waB: '' });
+      }
+      return { other: m[o + 'Uid'], wasLive: m.status !== 'ended' };
+    });
+    if (b.block === true) await userRef(u.uid).update({ matchBlocked: FieldValue.arrayUnion(out.other) });
+    if (typeof b.report === 'string' && b.report.trim()) {
+      const reason = line(b.report, 3, 200, 'report_invalid');
+      await db.collection('reports').add({ reporterId: u.uid, targetId: out.other, matchId: id, reason, createdAt: Date.now() });
+    }
+    userCache.del(u.uid);
+    if (out.wasLive) await notifyUser(out.other, 'Match', 'Le match n’a pas abouti.', '/app#match');
+    res.json({ ok: true });
+  })
+);
+
+// ---------- Sondages ----------
+function pollState(p) {
+  return p.status === 'closed' || (Number(p.endsAt || 0) > 0 && Number(p.endsAt) <= Date.now()) ? 'closed' : 'open';
+}
+
+function pollWinners(p) {
+  const counts = p.counts || {};
+  const max = Math.max(0, ...(p.options || []).map((o) => Number(counts[o.id] || 0)));
+  return max > 0 ? (p.options || []).filter((o) => Number(counts[o.id] || 0) === max).map((o) => o.id) : [];
+}
+
+function pollView(id, p, myVote, asAdmin) {
+  const st = pollState(p);
+  const total = Number(p.totalVotes || 0);
+  const show = asAdmin || st === 'closed';
+  const out = {
+    id,
+    title: p.title,
+    description: p.description || '',
+    createdAt: p.createdAt,
+    endsAt: Number(p.endsAt || 0),
+    status: st,
+    myVote: myVote || '',
+    options: (p.options || []).map((o) => {
+      const c = Number((p.counts || {})[o.id] || 0);
+      const x = { id: o.id, label: o.label };
+      if (show) {
+        x.votes = c;
+        x.pct = total ? Math.round((c * 1000) / total) / 10 : 0;
+      }
+      return x;
+    }),
+  };
+  if (show) {
+    out.totalVotes = total;
+    out.winners = st === 'closed' ? pollWinners(p) : [];
+  }
+  return out;
+}
+
+function pollResultText(p) {
+  const total = Number(p.totalVotes || 0);
+  if (!total) return `« ${p.title} » : aucun vote enregistré.`;
+  const w = pollWinners(p).map((id) => (p.options.find((o) => o.id === id) || {}).label);
+  const pct = Math.round((Number((p.counts || {})[pollWinners(p)[0]] || 0) * 1000) / total) / 10;
+  const head = w.length === 1 ? `${w[0]} gagne avec ${pct} %` : `Égalité : ${w.join(', ')} (${pct} % chacun)`;
+  return `${head} sur ${total} vote${total > 1 ? 's' : ''}.`;
+}
+
+async function closePoll(id) {
+  const ref = db.collection('polls').doc(id);
+  const closed = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return null;
+    const p = s.data();
+    if (p.resultAnnounced) return null;
+    tx.update(ref, { status: 'closed', closedAt: Date.now(), resultAnnounced: true });
+    return p;
+  });
+  if (closed) {
+    await broadcast('Résultat du sondage', pollResultText(closed).slice(0, 200), '/app#polls').catch((e) => console.error('[poll]', e && e.message));
+  }
+  return !!closed;
+}
+
+app.get(
+  '/api/polls',
+  limiter(60000, 60),
+  requireAuth,
+  wrap(async (req, res) => {
+    const u = req.user;
+    const snap = await db.collection('polls').orderBy('createdAt', 'desc').limit(15).get();
+    const refs = snap.docs.map((d) => d.ref.collection('votes').doc(u.uid));
+    const votes = refs.length ? await db.getAll(...refs) : [];
+    res.json({
+      ok: true,
+      items: snap.docs.map((d, i) => pollView(d.id, d.data(), votes[i] && votes[i].exists ? votes[i].data().opt : '', false)),
+    });
+  })
+);
+
+app.post(
+  '/api/polls/:id/vote',
+  limiter(60000, 30),
+  requireAuth,
+  byUser(3600000, 60),
+  wrap(async (req, res) => {
+    const id = ID_RE.test(req.params.id) ? req.params.id : fail(404, 'not_found');
+    const opt = typeof body(req).option === 'string' ? body(req).option : '';
+    if (!/^o\d{1,2}$/.test(opt)) fail(400, 'option_invalid');
+    const pref = db.collection('polls').doc(id);
+    const vref = pref.collection('votes').doc(req.user.uid);
+    await db.runTransaction(async (tx) => {
+      const ps = await tx.get(pref);
+      if (!ps.exists) throw new HttpError(404, 'not_found');
+      const p = ps.data();
+      if (pollState(p) !== 'open') throw new HttpError(409, 'poll_closed');
+      if (!(p.options || []).some((o) => o.id === opt)) throw new HttpError(400, 'option_invalid');
+      const vs = await tx.get(vref);
+      if (vs.exists) throw new HttpError(409, 'already_voted');
+      tx.create(vref, { opt, at: Date.now() });
+      tx.update(pref, { ['counts.' + opt]: FieldValue.increment(1), totalVotes: FieldValue.increment(1) });
+    });
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/admin/polls',
+  limiter(60000, 30),
+  requireAdminSession,
+  wrap(async (req, res) => {
+    const snap = await db.collection('polls').orderBy('createdAt', 'desc').limit(50).get();
+    res.json({ ok: true, items: snap.docs.map((d) => pollView(d.id, d.data(), '', true)) });
+  })
+);
+
+app.post(
+  '/api/admin/polls',
+  limiter(60000, 10),
+  requireAdminSession,
+  wrap(async (req, res) => {
+    const b = body(req);
+    const title = line(b.title, 3, 120, 'poll_invalid');
+    const description = typeof b.description === 'string' && b.description.trim() ? line(b.description, 0, 300, 'poll_invalid') : '';
+    if (!Array.isArray(b.options) || b.options.length < 2 || b.options.length > 10) fail(400, 'poll_invalid');
+    const labels = b.options.map((o) => line(o, 1, 60, 'poll_invalid'));
+    if (new Set(labels.map((l) => l.toLowerCase())).size !== labels.length) fail(400, 'poll_invalid');
+    const days = Number(b.durationDays || 0);
+    if (!Number.isInteger(days) || days < 0 || days > 90) fail(400, 'poll_invalid');
+    const now = Date.now();
+    const ref = db.collection('polls').doc();
+    await ref.set({
+      title,
+      description,
+      options: labels.map((label, i) => ({ id: 'o' + i, label })),
+      counts: {},
+      totalVotes: 0,
+      status: 'open',
+      createdAt: now,
+      endsAt: days ? now + days * DAY : 0,
+      closedAt: 0,
+      resultAnnounced: false,
+    });
+    let push = null;
+    if (b.announce !== false) {
+      push = await broadcast('Nouveau sondage', `Vote maintenant : ${title}`.slice(0, 200), '/app#polls').catch(() => null);
+    }
+    res.status(201).json({ ok: true, id: ref.id, sent: push ? push.sent : 0 });
+  })
+);
+
+app.post(
+  '/api/admin/polls/:id/close',
+  limiter(60000, 20),
+  requireAdminSession,
+  wrap(async (req, res) => {
+    const id = ID_RE.test(req.params.id) ? req.params.id : fail(404, 'not_found');
+    const s = await db.collection('polls').doc(id).get();
+    if (!s.exists) fail(404, 'not_found');
+    const done = await closePoll(id);
+    res.json({ ok: true, closed: done });
+  })
+);
+
+app.delete(
+  '/api/admin/polls/:id',
+  limiter(60000, 20),
+  requireAdminSession,
+  wrap(async (req, res) => {
+    const id = ID_RE.test(req.params.id) ? req.params.id : fail(404, 'not_found');
+    await db.recursiveDelete(db.collection('polls').doc(id));
+    res.json({ ok: true });
+  })
+);
+
+// ---------- Tâches planifiées : sondages terminés et anniversaires ----------
+async function pollsJob() {
+  const snap = await db.collection('polls').where('status', '==', 'open').limit(50).get();
+  const now = Date.now();
+  for (const d of snap.docs) {
+    const x = d.data();
+    if (Number(x.endsAt || 0) > 0 && Number(x.endsAt) <= now) await closePoll(d.id);
+  }
+}
+
+async function birthdayJob() {
+  const iso = shifted();
+  if (Number(iso.slice(11, 13)) < 8) return;
+  const year = Number(iso.slice(0, 4));
+  const md = iso.slice(5, 10);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = md === '02-28' && !leap ? [md, '02-29'] : [md];
+  for (const day of days) {
+    let last = null;
+    for (let page = 0; page < 50; page++) {
+      let q = db.collection('users').where('birthMD', '==', day).limit(200);
+      if (last) q = q.startAfter(last);
+      const snap = await q.get();
+      for (const d of snap.docs) {
+        const x = d.data();
+        const age = ageFromBirth(x.birthDate);
+        if (x.banned || age === null) continue;
+        const claimed = await db.runTransaction(async (tx) => {
+          const s = await tx.get(d.ref);
+          if (!s.exists || Number(s.data().lastBirthdayYear || 0) === year) return false;
+          tx.update(d.ref, { lastBirthdayYear: year });
+          return true;
+        });
+        if (!claimed) continue;
+        const first = String(x.displayName || '').split(' ')[0] || 'toi';
+        await notifyUser(d.id, 'Joyeux anniversaire 🎂', `${first}, toute l’équipe Lisolo te souhaite un joyeux anniversaire. Tu as ${age} ans aujourd’hui !`, '/app');
+      }
+      if (snap.size < 200) break;
+      last = snap.docs[snap.docs.length - 1];
+    }
+  }
+}
+
+// Renseigne le jour et le mois de naissance des anciens comptes (une seule fois).
+async function backfillBirthMD() {
+  const marker = db.doc('jobs/birthMDBackfill');
+  if ((await marker.get()).exists) return;
+  let last = null;
+  for (let page = 0; page < 100; page++) {
+    let q = db.collection('users').orderBy(admin.firestore.FieldPath.documentId()).limit(300);
+    if (last) q = q.startAfter(last);
+    const snap = await q.get();
+    const batch = db.batch();
+    let n = 0;
+    snap.docs.forEach((d) => {
+      const x = d.data();
+      if (!x.birthMD && ageFromBirth(x.birthDate) !== null) {
+        batch.update(d.ref, { birthMD: String(x.birthDate).slice(5, 10) });
+        n += 1;
+      }
+    });
+    if (n) await batch.commit();
+    if (snap.size < 300) break;
+    last = snap.docs[snap.docs.length - 1];
+  }
+  await marker.set({ doneAt: Date.now() });
+}
+
+function startJobs() {
+  const safe = (fn, name) => () => fn().catch((e) => console.error('[job:' + name + ']', e && e.message));
+  setTimeout(safe(backfillBirthMD, 'birthMD'), 15000).unref();
+  setTimeout(safe(birthdayJob, 'birthday'), 45000).unref();
+  setInterval(safe(birthdayJob, 'birthday'), 30 * 60000).unref();
+  setInterval(safe(pollsJob, 'polls'), 5 * 60000).unref();
+}
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
@@ -1946,7 +2682,7 @@ app.get('/app.html', (req, res) => res.redirect(301, '/app'));
 app.get('/legal', (req, res) => sendPage(res, 'legal', null));
 app.get('/legal.html', (req, res) => res.redirect(301, '/legal'));
 
-app.get(['/admin', '/admin.html', '/Admin', '/ADMIN', '/ADMIN.HTML', '/admin/'], ...requireAdminPage, (req, res) => sendPage(res, 'admin', null));
+app.get(['/admin', '/admin/', '/admin.html'], (req, res) => (adminTokenFromReq(req) ? sendPage(res, 'admin', null) : sendAdminLogin(res)));
 
 app.get(
   '/u/:username',
@@ -2014,6 +2750,7 @@ app.use((err, req, res, next) => {
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => console.log('[lisolo] port ' + PORT));
+startJobs();
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 
