@@ -89,7 +89,7 @@ a{color:inherit}
 .shell::before{content:"";position:fixed;right:-100px;top:16%;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 70%);pointer-events:none;z-index:0;animation:float 13s ease-in-out infinite}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(126,40,0,.62);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.22);box-shadow:0 -12px 30px rgba(70,20,0,.2);padding-bottom:var(--sb)}
 .nav-brand{display:none}
-.nav-list{position:relative;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;height:var(--navh)}
+.nav-list{position:relative;display:grid;grid-template-columns:repeat(6,1fr);align-items:center;height:var(--navh)}
 .ni{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:100%;color:rgba(255,255,255,.78);font-size:11px;font-weight:700;transition:color .2s}
 .ni .ic{width:25px;height:25px;transition:transform .3s var(--ease)}
 .ni.on{color:#fff}
@@ -385,6 +385,37 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
 .sent svg.big path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .55s var(--ease) forwards}
 .err-t{background:var(--tint);color:var(--o3);border-radius:14px;padding:12px 14px;font-weight:700;font-size:14.5px}
 .shake{animation:shake .4s}
+.mq{display:grid;gap:12px}
+.mcard{background:#fff;border:1.5px solid rgba(255,255,255,.5);border-radius:22px;padding:16px;color:var(--ink);box-shadow:0 14px 30px rgba(80,26,0,.16);display:grid;gap:12px;animation:rise .45s var(--ease) both}
+.mcard h3{font-size:17px;font-weight:800;overflow-wrap:anywhere}
+.mcard .meta{font-size:13.5px;color:var(--mut);font-weight:600}
+.mstep{display:flex;gap:6px}
+.mstep i{flex:1;height:6px;border-radius:4px;background:var(--tint2)}
+.mstep i.on{background:var(--o)}
+.mscores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.msc{background:var(--tint);border-radius:16px;padding:12px;text-align:center}
+.msc b{display:block;font-size:26px;color:var(--o3)}
+.msc span{font-size:12.5px;font-weight:700;color:var(--mut)}
+.mact{display:flex;gap:8px;flex-wrap:wrap}
+.mact .btn{height:46px;padding:0 16px;font-size:15px;border-radius:13px;flex:1;min-width:120px}
+.mnum{font-size:22px;font-weight:800;color:var(--o3);text-align:center;letter-spacing:.02em;overflow-wrap:anywhere}
+.tgl{display:flex;align-items:center;gap:12px;justify-content:space-between;font-weight:700}
+.sw{width:52px;height:30px;border-radius:15px;background:#D9C9BE;position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw.on{background:var(--o)}
+.sw.on::after{transform:translateX(22px)}
+.pollc{background:#fff;border:1.5px solid rgba(255,255,255,.5);border-radius:22px;padding:16px;color:var(--ink);box-shadow:0 14px 30px rgba(80,26,0,.16);display:grid;gap:12px}
+.pollc h3{font-size:18px;font-weight:800;overflow-wrap:anywhere}
+.pbarw{position:relative;border:1.5px solid var(--line);border-radius:14px;overflow:hidden;padding:12px 14px;font-weight:700;display:flex;justify-content:space-between;gap:10px}
+.pbarw i{position:absolute;left:0;top:0;bottom:0;background:var(--tint2);z-index:0}
+.pbarw span{position:relative;z-index:1;overflow-wrap:anywhere}
+.pbarw.win{border-color:var(--o)}
+.pbarw.win i{background:rgba(248,90,3,.28)}
+.ptb{display:grid;gap:2px;font-size:14px}
+.ptb .pr{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.ptb .pr.ph{border-top:0;font-weight:800;color:var(--mut)}
+.ptb .pr span:nth-child(n+2){text-align:center}
+.ptb .pp{font-weight:800;color:var(--o3)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
 </style>
 </head>
@@ -397,6 +428,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-9.2C1.7 7.600 3.900 4.500 7 4.500c1.900 0 3.400 1 5 3 1.600-2 3.100-3 5-3 3.100 0 5.300 3.100 4 6.300C19 15.600 12 20 12 20z"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></symbol>
@@ -430,6 +462,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       <span class="ind" id="ind"></span>
       <button class="ni" type="button" data-tab="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="tx">Accueil</span></button>
       <button class="ni" type="button" data-tab="quiz"><svg class="ic" aria-hidden="true"><use href="#i-quiz"/></svg><span class="tx">Quiz</span></button>
+      <button class="ni" type="button" data-tab="match"><svg class="ic" aria-hidden="true"><use href="#i-heart"/></svg><span class="tx">Match</span></button>
       <button class="ni mid" type="button" id="createBtn" aria-label="Créer"><span class="pl"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="tx">Créer</span></button>
       <button class="ni" type="button" data-tab="messages"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span class="tx">Messages</span><span class="bd" id="bd" hidden></span></button>
       <button class="ni" type="button" data-tab="profile"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span class="tx">Profil</span></button>
@@ -526,6 +559,32 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     push_denied: 'Les notifications sont bloquées. Autorise-les dans les réglages du navigateur.',
     push_unsupported: 'Ce navigateur ne gère pas les notifications.',
     notify_invalid: 'Vérifie le titre, le message et le lien (chemin /… ou https://…).',
+    match_age_restricted: 'Le Match est réservé aux personnes de 18 ans et plus.',
+    match_profile_incomplete: 'Complète ton profil (sexe et date de naissance) pour utiliser le Match.',
+    match_limit: 'Tu as atteint la limite de demandes de match de ton offre ce mois-ci.',
+    match_active_limit: 'Tu as déjà le maximum de matchs en cours pour ton offre.',
+    match_state: 'Cette étape n’est plus disponible.',
+    match_expired: 'Ce match a expiré.',
+    whatsapp_invalid: 'Numéro invalide. Utilise le format international, par exemple +243 8X XXX XXXX.',
+    report_invalid: 'Le signalement doit contenir entre 3 et 200 caractères.',
+    poll_closed: 'Ce sondage est terminé.',
+    already_voted: 'Tu as déjà voté.',
+    option_invalid: 'Choix invalide.',
+    already_linked: 'Ce type de compte est déjà lié.',
+    link_has_account: 'Ce compte Google / Apple a déjà son propre compte Lisolo.',
+    link_taken: 'Ce compte Google / Apple est déjà lié à un autre compte.',
+    recent_login_required: 'Connexion trop ancienne. Réessaie.',
+    invalid_token: 'Connexion invalide. Réessaie.',
+    config_missing: 'Connexion Google / Apple non configurée.',
+    no_pin: 'Ce compte n’a pas de code secret.',
+    pin_invalid: 'Le code doit avoir 4 à 6 chiffres.',
+    pin_weak: 'Code trop simple. Choisis-en un autre.',
+    pin_locked: 'Trop d’essais. Réessaie dans 15 minutes.',
+    bad_credentials: 'Code incorrect.',
+    birth_locked: 'Ta date de naissance est déjà confirmée.',
+    birth_required: 'Choisis ta date de naissance.',
+    birth_invalid: 'Date de naissance invalide.',
+    age_too_young: 'Tu dois avoir au moins 13 ans.',
     server_error: 'Erreur du serveur. Réessaie dans un instant.'
   };
   function explain(e) { return (e && ERR[e.code]) || 'Une erreur est survenue. Réessaie.'; }
@@ -806,7 +865,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
         h('h3', { text: 'Passe au Premium' }),
         reason ? h('p', { class: 'muted', text: reason }) : null,
         h('ul', { class: 'ben' },
-          ['Messages anonymes illimités', 'Jusqu’à 100 quiz actifs', '30 questions par quiz', 'Réponses illimitées par quiz', 'Historique complet des messages', 'Statistiques des participants'].map(function (t) {
+          ['Messages anonymes illimités', 'Jusqu’à 100 quiz actifs', '30 questions par quiz', 'Réponses illimitées par quiz', 'Historique complet des messages', 'Statistiques des participants', 'Beaucoup plus de demandes de Match'].map(function (t) {
             return h('li', null, ic('check'), h('span', { text: t }));
           })),
         h('div', { class: 'pricebig', text: (S.me && S.me.price && S.me.price.label) || PRICE_LABEL }),
@@ -1106,6 +1165,8 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     var tiles = h('div', { class: 'tiles' },
       h('button', { class: 'tile', type: 'button', on: { click: function () { go('messages'); } } }, h('span', { class: 'ti' }, ic('chat')), 'Voir mes messages'),
       h('button', { class: 'tile', type: 'button', on: { click: openCreator } }, h('span', { class: 'ti' }, ic('quiz')), 'Créer un quiz'),
+      h('button', { class: 'tile', type: 'button', on: { click: function () { go('match'); } } }, h('span', { class: 'ti' }, ic('heart')), 'Match'),
+      h('button', { class: 'tile', type: 'button', on: { click: function () { go('polls'); } } }, h('span', { class: 'ti' }, ic('list')), 'Sondages'),
       h('button', { class: 'tile wide', type: 'button', on: { click: function () { linkSheet('app'); } } },
         h('span', { class: 'ti' }, ic('share')),
         h('span', { class: 'tw' }, 'Lien de partage', h('small', { text: 'Invite tes amis et fais découvrir Lisolo' })),
@@ -1821,6 +1882,483 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     });
   }
 
+  // ---------- Offres : comparaison ----------
+  var CFG = null;
+  async function getLimits() {
+    if (!CFG) { try { CFG = await api('/api/config'); } catch (e) { CFG = {}; } }
+    return CFG.limits || null;
+  }
+  async function plansSheet() {
+    var L = await getLimits();
+    if (!L) { upgradeSheet(''); return; }
+    function v(x, unit) { return x === null || x === undefined ? 'Illimité' : x + (unit || ''); }
+    var rows = [
+      ['Messages reçus / mois', v(L.free.messagesPerMonth), v(L.premium.messagesPerMonth)],
+      ['Quiz actifs', v(L.free.quizzes), v(L.premium.quizzes)],
+      ['Questions par quiz', v(L.free.questions), v(L.premium.questions)],
+      ['Réponses par quiz', v(L.free.answersPerQuiz), v(L.premium.answersPerQuiz)],
+      ['Historique des messages', L.free.historyDays ? L.free.historyDays + ' jours' : 'Complet', L.premium.historyDays ? L.premium.historyDays + ' jours' : 'Complet'],
+      ['Demandes de Match / mois', v(L.free.matchPerMonth), v(L.premium.matchPerMonth)],
+      ['Matchs en cours', v(L.free.matchActive), v(L.premium.matchActive)]
+    ];
+    openSheet(function (card, close) {
+      var tb = h('div', { class: 'ptb' }, h('div', { class: 'pr ph' }, h('span'), h('span', { text: 'Gratuit' }), h('span', { text: 'Premium' })));
+      rows.forEach(function (r) { tb.appendChild(h('div', { class: 'pr' }, h('span', { text: r[0] }), h('span', { text: r[1] }), h('span', { class: 'pp', text: r[2] }))); });
+      add(card, [
+        h('h3', { text: 'Gratuit ou Premium' }),
+        h('p', { class: 'muted', text: 'Tu peux commencer gratuitement et passer au Premium quand tu veux.' }),
+        tb,
+        S.me && S.me.plan === 'premium' ? null : h('button', { class: 'btn pri block', type: 'button', on: { click: function () { close(); setTimeout(function () { upgradeSheet(''); }, 280); } } }, 'Passer au Premium'),
+        h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Fermer')
+      ]);
+    });
+  }
+
+  // ---------- Connexion Google / Apple (liaison du compte) ----------
+  var FB_VERSION = '10.14.1';
+  var fbRef = null;
+  async function loadFb() {
+    if (fbRef) return fbRef;
+    var cfg = await getLimits().then(function () { return CFG; });
+    var f = cfg && cfg.firebase;
+    if (!f || !f.apiKey || !f.authDomain || !f.appId) { var e = new Error('config_missing'); e.code = 'config_missing'; throw e; }
+    var base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
+    var mods = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')]);
+    var auth = mods[1].getAuth(mods[0].initializeApp(f));
+    await mods[1].setPersistence(auth, mods[1].inMemoryPersistence);
+    auth.languageCode = 'fr';
+    fbRef = { auth: auth, m: mods[1] };
+    return fbRef;
+  }
+  async function providerToken(kind) {
+    var fb = await loadFb();
+    var provider;
+    if (kind === 'apple') { provider = new fb.m.OAuthProvider('apple.com'); provider.addScope('email'); }
+    else { provider = new fb.m.GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' }); }
+    try {
+      var cred = await fb.m.signInWithPopup(fb.auth, provider);
+      var t = await cred.user.getIdToken();
+      return t;
+    } catch (e) {
+      var c = e && e.code;
+      var err = new Error(c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request' ? 'cancel' : c === 'auth/popup-blocked' ? 'popup' : 'fail');
+      err.code = err.message;
+      throw err;
+    } finally {
+      try { await fb.m.signOut(fb.auth); } catch (x) {}
+    }
+  }
+  var IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  function pinSheet() {
+    var me = S.me;
+    openSheet(function (card, close) {
+      var cur = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: '6', placeholder: 'Code actuel', autocomplete: 'current-password' });
+      var nw = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: '6', placeholder: 'Nouveau code (4 à 6 chiffres)', autocomplete: 'new-password' });
+      [cur, nw].forEach(function (i) { i.addEventListener('input', function () { i.value = i.value.replace(/\D/g, '').slice(0, 6); }); });
+      var go = h('button', { class: 'btn pri block', type: 'button' }, 'Changer mon code');
+      async function send(body, btn) {
+        btn.classList.add('loading');
+        try { await api('/api/me/pin', { method: 'POST', body: body }); toast('Code modifié'); close(); }
+        catch (e) { btn.classList.remove('loading'); toast(explain(e), 'err'); }
+      }
+      go.addEventListener('click', function () {
+        if (!/^\d{4,6}$/.test(nw.value)) { toast(ERR.pin_invalid, 'err'); return; }
+        if (!/^\d{4,6}$/.test(cur.value)) { toast(ERR.pin_invalid, 'err'); return; }
+        send({ currentPin: cur.value, newPin: nw.value }, go);
+      });
+      var kids = [h('h3', { text: 'Changer mon code secret' }), cur, nw, go];
+      (me.linked || []).forEach(function (p) {
+        var kind = p === 'apple.com' ? 'apple' : 'google';
+        var b = h('button', { class: 'btn ghost block', type: 'button' }, 'Code oublié : confirmer avec ' + (kind === 'apple' ? 'Apple' : 'Google'));
+        b.addEventListener('click', async function () {
+          if (!/^\d{4,6}$/.test(nw.value)) { toast(ERR.pin_invalid, 'err'); return; }
+          b.classList.add('loading');
+          try { var t = await providerToken(kind); await send({ idToken: t, newPin: nw.value }, b); }
+          catch (e) { b.classList.remove('loading'); if (e.code !== 'cancel') toast(explain(e), 'err'); }
+        });
+        kids.push(b);
+      });
+      kids.push(h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Annuler'));
+      add(card, kids);
+    });
+  }
+
+  function secureSheet() {
+    var me = S.me;
+    openSheet(function (card, close) {
+      var kids = [
+        h('h3', { text: 'Sécuriser mon compte' }),
+        h('p', { class: 'muted', text: 'Lie Google ou Apple à ton compte. Si tu oublies ton code, tu te reconnectes avec Google ou Apple et tu retrouves ton compte, sans en recréer un.' })
+      ];
+      function provBtn(kind, label) {
+        var key = kind === 'apple' ? 'apple.com' : 'google.com';
+        var done = (me.linked || []).indexOf(key) >= 0;
+        var b = h('button', { class: 'btn ' + (done ? 'soft' : 'pri') + ' block', type: 'button', disabled: done }, ic(done ? 'check' : 'link'), done ? label + ' lié' : 'Lier ' + label);
+        b.addEventListener('click', async function () {
+          b.classList.add('loading');
+          try {
+            var t = await providerToken(kind);
+            await api('/api/me/link', { method: 'POST', body: { idToken: t } });
+            await loadMe(true);
+            toast(label + ' lié à ton compte');
+            close();
+          } catch (e) {
+            b.classList.remove('loading');
+            if (e.code === 'cancel') return;
+            toast(e.code === 'popup' ? 'Fenêtre bloquée. Autorise-la ou ouvre Lisolo dans le navigateur.' : e.code === 'fail' ? 'Connexion impossible. Réessaie.' : explain(e), 'err');
+          }
+        });
+        return b;
+      }
+      kids.push(provBtn('google', 'Google'));
+      if (IS_APPLE) kids.push(provBtn('apple', 'Apple'));
+      kids.push(h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Fermer'));
+      add(card, kids);
+    });
+  }
+
+  function birthSheet() {
+    openSheet(function (card, close) {
+      var inp = h('input', { class: 'inp', type: 'date', autocomplete: 'bday' });
+      var now = new Date();
+      function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+      inp.max = iso(new Date(now.getFullYear() - 13, now.getMonth(), now.getDate()));
+      inp.min = iso(new Date(now.getFullYear() - 110, now.getMonth(), now.getDate()));
+      var go = h('button', { class: 'btn pri block', type: 'button' }, 'Enregistrer');
+      go.addEventListener('click', async function () {
+        if (!inp.value) { toast(ERR.birth_required, 'err'); return; }
+        go.classList.add('loading');
+        try { await api('/api/me', { method: 'PATCH', body: { birthDate: inp.value } }); await loadMe(true); toast('Date de naissance enregistrée'); close(); render(); }
+        catch (e) { go.classList.remove('loading'); toast(explain(e), 'err'); }
+      });
+      add(card, [
+        h('h3', { text: 'Ma date de naissance' }),
+        h('p', { class: 'muted', text: 'Ton âge se calcule automatiquement et tu reçois un message le jour de ton anniversaire. Elle ne peut être confirmée qu’une seule fois.' }),
+        inp, go,
+        h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Plus tard')
+      ]);
+    });
+  }
+
+  // ---------- Sondages ----------
+  async function fetchPolls() { var d = await api('/api/polls'); return d.items || []; }
+
+  function pollCard(p, refresh) {
+    var open = p.status === 'open';
+    var kids = [h('h3', { text: p.title }), p.description ? h('p', { class: 'muted', text: p.description }) : null];
+    if (open && !p.myVote) {
+      p.options.forEach(function (o) {
+        var b = h('button', { class: 'opt', type: 'button' }, h('span', { class: 'ol' }, ic('check')), h('span', { text: o.label }));
+        b.addEventListener('click', async function () {
+          b.classList.add('sel');
+          try { await api('/api/polls/' + p.id + '/vote', { method: 'POST', body: { option: o.id } }); toast('Vote enregistré'); refresh(); }
+          catch (e) { b.classList.remove('sel'); toast(explain(e), 'err'); if (e.code === 'poll_closed' || e.code === 'already_voted') refresh(); }
+        });
+        kids.push(b);
+      });
+      kids.push(h('p', { class: 'muted', style: 'font-size:13px', text: 'Un seul vote par personne. Les résultats sont annoncés à la fin du sondage.' }));
+    } else if (open) {
+      var mine = p.options.filter(function (o) { return o.id === p.myVote; })[0];
+      kids.push(h('div', { class: 'err-t', style: 'background:var(--tint)', text: 'Merci ! Tu as voté pour « ' + (mine ? mine.label : '') + ' ». Les résultats seront annoncés à la fin.' }));
+    } else {
+      p.options.forEach(function (o) {
+        var win = (p.winners || []).indexOf(o.id) >= 0;
+        var f = h('i'); f.style.width = (o.pct || 0) + '%';
+        kids.push(h('div', { class: 'pbarw' + (win ? ' win' : '') }, f, h('span', { text: (o.id === p.myVote ? '✓ ' : '') + o.label }), h('span', { text: (o.pct || 0) + ' %' })));
+      });
+      kids.push(h('p', { class: 'muted', style: 'font-size:13px', text: 'Sondage terminé · ' + nf.format(p.totalVotes || 0) + ' vote' + (p.totalVotes > 1 ? 's' : '') }));
+    }
+    return h('div', { class: 'pollc' }, kids);
+  }
+
+  async function renderPolls(view, bar, stale) {
+    view.appendChild(skeletons(2));
+    var items;
+    try { items = await fetchPolls(); } catch (e) { if (stale()) return; view.textContent = ''; view.appendChild(emptyState('refresh', 'Chargement impossible', explain(e))); return; }
+    if (stale()) return;
+    function paint() {
+      view.textContent = '';
+      if (!items.length) { view.appendChild(emptyState('list', 'Aucun sondage', 'Les sondages publiés par l’équipe apparaîtront ici.')); return; }
+      items.forEach(function (p) { view.appendChild(pollCard(p, async function () { try { items = await fetchPolls(); } catch (e) {} paint(); })); });
+    }
+    paint();
+  }
+
+  // ---------- Match ----------
+  var MATCH_END = {
+    declined: 'Ta demande de match n’a pas abouti.',
+    passed: 'Le match n’a pas abouti.',
+    expired: 'Ce match a expiré.',
+    cancelled: 'Ce match a été arrêté.'
+  };
+  var STEPS = ['requested', 'quiz', 'play', 'decide', 'contact', 'done'];
+
+  function stepBar(status) {
+    var idx = STEPS.indexOf(status);
+    var bar = h('div', { class: 'mstep', 'aria-hidden': 'true' });
+    STEPS.forEach(function (s, i) { bar.appendChild(h('i', { class: idx >= i ? 'on' : '' })); });
+    return bar;
+  }
+
+  function openMatchQuiz(m, done) {
+    var maxQ = Math.min(10, S.me.limits.questions);
+    var st = [{ q: '', o: ['', ''], c: 0 }, { q: '', o: ['', ''], c: 0 }, { q: '', o: ['', ''], c: 0 }];
+    var ov = h('div', { class: 'ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mon quiz de match' });
+    var qsBox = h('div', { class: 'ov-w', style: 'gap:14px' });
+    var pub = h('button', { class: 'btn pri block', type: 'button' }, 'Envoyer mon quiz');
+    var closed = false;
+    function onKey(e) { if (e.key === 'Escape') closeOv(); }
+    function closeOv() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      ov.classList.remove('open');
+      document.body.classList.remove('lock');
+      setTimeout(function () { ov.remove(); }, 450);
+    }
+    document.addEventListener('keydown', onKey);
+    function draw() {
+      qsBox.textContent = '';
+      st.forEach(function (q, qi) {
+        var qin = h('input', { class: 'inp', type: 'text', maxlength: '200', placeholder: 'Une question sur toi', autocomplete: 'off', value: q.q });
+        qin.addEventListener('input', function () { q.q = qin.value; });
+        var opts = h('div', { style: 'display:grid;gap:10px' });
+        q.o.forEach(function (t, oi) {
+          var oin = h('input', { class: 'inp', type: 'text', maxlength: '100', placeholder: 'Option ' + String.fromCharCode(65 + oi), autocomplete: 'off', value: t });
+          oin.addEventListener('input', function () { q.o[oi] = oin.value; });
+          var rad = h('button', { class: 'rad' + (q.c === oi ? ' on' : ''), type: 'button', 'aria-label': 'Bonne réponse', 'aria-pressed': q.c === oi ? 'true' : 'false' }, ic('check'));
+          rad.addEventListener('click', function () { q.c = oi; draw(); });
+          opts.appendChild(h('div', { class: 'orow' }, rad, oin));
+        });
+        var head = h('div', { class: 'qh' }, h('span', { class: 'qn', text: String(qi + 1) }), h('span', { class: 'sp', text: 'Question ' + (qi + 1) }));
+        if (st.length > 3) head.appendChild(h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Supprimer la question', on: { click: function () { st.splice(qi, 1); draw(); } } }, ic('trash')));
+        var c = h('div', { class: 'qc' }, head, qin, h('div', { class: 'muted', style: 'font-size:13px;font-weight:700', text: 'Coche le rond de la bonne réponse.' }), opts);
+        if (q.o.length < 4) c.appendChild(h('button', { class: 'btn soft sm', type: 'button', on: { click: function () { q.o.push(''); draw(); } } }, ic('plus'), 'Ajouter une option'));
+        qsBox.appendChild(c);
+      });
+      if (st.length < maxQ) qsBox.appendChild(h('button', { class: 'btn ghost block', type: 'button', on: { click: function () { st.push({ q: '', o: ['', ''], c: 0 }); draw(); } } }, ic('plus'), 'Ajouter une question (' + st.length + '/' + maxQ + ')'));
+    }
+    draw();
+    pub.addEventListener('click', async function () {
+      for (var i = 0; i < st.length; i++) {
+        if (st[i].q.trim().length < 3) { toast('Chaque question doit contenir au moins 3 caractères.', 'err'); return; }
+        for (var j = 0; j < st[i].o.length; j++) if (!st[i].o[j].trim()) { toast('Remplis toutes les options.', 'err'); return; }
+      }
+      pub.classList.add('loading');
+      try {
+        await api('/api/match/' + m.id + '/quiz', { method: 'POST', body: { questions: st.map(function (q) { return { q: q.q.trim(), options: q.o.map(function (s) { return s.trim(); }), correct: q.c }; }) } });
+        toast('Quiz envoyé');
+        closeOv();
+        done();
+      } catch (e) { pub.classList.remove('loading'); toast(explain(e), 'err'); if (e.code === 'match_state' || e.code === 'match_expired') { closeOv(); done(); } }
+    });
+    add(ov, [
+      h('div', { class: 'ov-h' }, h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Fermer', on: { click: closeOv } }, ic('back')), h('b', { text: 'Mon quiz de match' })),
+      h('div', { class: 'ov-b' }, h('div', { class: 'ov-w' }, h('p', { class: 'muted', text: 'Crée au moins 3 questions pour que ' + m.other.name + ' apprenne à te connaître. Il ou elle verra son score à la fin.' }), qsBox)),
+      h('div', { class: 'ov-f' }, pub)
+    ]);
+    $('#ovRoot').appendChild(ov);
+    document.body.classList.add('lock');
+    requestAnimationFrame(function () { ov.classList.add('open'); });
+  }
+
+  function openMatchAnswer(m, done) {
+    var qs = m.toAnswer.questions;
+    var ans = [];
+    var i = 0;
+    var ov = h('div', { class: 'ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Quiz de ' + m.other.name });
+    var box = h('div', { class: 'ov-w' });
+    var closed = false;
+    function closeOv() {
+      if (closed) return;
+      closed = true;
+      ov.classList.remove('open');
+      document.body.classList.remove('lock');
+      setTimeout(function () { ov.remove(); }, 450);
+    }
+    async function send() {
+      box.textContent = '';
+      box.appendChild(skeletons(1));
+      try { await api('/api/match/' + m.id + '/answers', { method: 'POST', body: { answers: ans } }); toast('Réponses envoyées'); closeOv(); done(); }
+      catch (e) { toast(explain(e), 'err'); closeOv(); done(); }
+    }
+    function step() {
+      box.textContent = '';
+      var q = qs[i];
+      var opts = h('div', { class: 'opts' });
+      q.options.forEach(function (t, oi) {
+        var b = h('button', { class: 'opt', type: 'button', style: 'color:var(--ink)' }, h('span', { class: 'ol', text: String.fromCharCode(65 + oi) }), h('span', { text: t }));
+        b.addEventListener('click', function () { ans[i] = oi; i += 1; if (i >= qs.length) send(); else step(); });
+        opts.appendChild(b);
+      });
+      box.appendChild(h('div', { class: 'qc' }, h('div', { class: 'kick', style: 'color:var(--o)', text: 'Question ' + (i + 1) + ' sur ' + qs.length }), h('div', { class: 'qq', style: 'color:var(--ink)', text: q.q }), opts));
+    }
+    step();
+    add(ov, [
+      h('div', { class: 'ov-h' }, h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Fermer', on: { click: closeOv } }, ic('back')), h('b', { text: 'Quiz de ' + m.other.name })),
+      h('div', { class: 'ov-b' }, box)
+    ]);
+    $('#ovRoot').appendChild(ov);
+    document.body.classList.add('lock');
+    requestAnimationFrame(function () { ov.classList.add('open'); });
+  }
+
+  function whatsappSheet(m, done) {
+    openSheet(function (card, close) {
+      var inp = h('input', { class: 'inp', type: 'tel', inputmode: 'tel', placeholder: '+243 8X XXX XXXX', autocomplete: 'tel', maxlength: '20', value: '+243' });
+      var go = h('button', { class: 'btn pri block', type: 'button' }, ic('send'), 'Envoyer mon numéro');
+      go.addEventListener('click', async function () {
+        go.classList.add('loading');
+        try { await api('/api/match/' + m.id + '/whatsapp', { method: 'POST', body: { whatsapp: inp.value } }); toast('Numéro enregistré'); close(); done(); }
+        catch (e) { go.classList.remove('loading'); toast(explain(e), 'err'); }
+      });
+      add(card, [
+        h('h3', { text: 'Ton numéro WhatsApp' }),
+        h('p', { class: 'muted', text: 'Entre-le avec l’indicatif du pays. ' + m.other.name + ' ne le verra que lorsque vous aurez tous les deux donné le vôtre.' }),
+        inp, go,
+        h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Annuler')
+      ]);
+    });
+  }
+
+  function endSheet(m, done) {
+    openSheet(function (card, close) {
+      var why = h('input', { class: 'inp', type: 'text', maxlength: '200', placeholder: 'Signaler un comportement (facultatif)', autocomplete: 'off' });
+      async function end(block, btn) {
+        btn.classList.add('loading');
+        try { await api('/api/match/' + m.id + '/end', { method: 'POST', body: { block: block, report: why.value.trim() } }); toast('Match terminé'); close(); done(); }
+        catch (e) { btn.classList.remove('loading'); toast(explain(e), 'err'); }
+      }
+      var a = h('button', { class: 'btn dang block', type: 'button' }, 'Quitter ce match');
+      var b = h('button', { class: 'btn ghost block', type: 'button' }, 'Quitter et bloquer');
+      a.addEventListener('click', function () { end(false, a); });
+      b.addEventListener('click', function () { end(true, b); });
+      add(card, [
+        h('h3', { text: 'Quitter ce match ?' }),
+        h('p', { class: 'muted', text: 'Les numéros éventuellement échangés sont effacés. Bloquer évite de retomber sur cette personne.' }),
+        why, a, b,
+        h('button', { class: 'btn ghost block', type: 'button', on: { click: close } }, 'Annuler')
+      ]);
+    });
+  }
+
+  function matchCard(m, refresh) {
+    var o = m.other;
+    var who = o.name + ' · ' + o.age + ' ans';
+    var kids = [];
+    var act = h('div', { class: 'mact' });
+    var s = m.status;
+    function call(path, body, okMsg) {
+      return async function (ev) {
+        var b = ev.currentTarget;
+        b.classList.add('loading');
+        try { await api('/api/match/' + m.id + path, { method: 'POST', body: body }); if (okMsg) toast(okMsg); refresh(); }
+        catch (e) { b.classList.remove('loading'); toast(explain(e), 'err'); if (e.code === 'match_state' || e.code === 'match_expired') refresh(); }
+      };
+    }
+    function btn(cls, label, fn) { var b = h('button', { class: 'btn ' + cls, type: 'button' }, label); b.addEventListener('click', fn); act.appendChild(b); return b; }
+
+    kids.push(h('h3', { text: who }));
+    if (STEPS.indexOf(s) >= 0) kids.push(stepBar(s));
+
+    if (s === 'requested' && m.role === 'b') {
+      kids.push(h('p', { class: 'muted', text: o.name + ' te propose un match. Si tu acceptes, vous créez chacun un quiz et vous répondez à celui de l’autre.' }));
+      btn('pri', 'Accepter', call('/respond', { accept: true }, 'Match accepté'));
+      btn('ghost', 'Refuser', call('/respond', { accept: false }));
+    } else if (s === 'requested') {
+      kids.push(h('p', { class: 'muted', text: 'Demande envoyée. En attente de la réponse de ' + o.name + '.' }));
+    } else if (s === 'quiz') {
+      if (!m.myQuizReady) {
+        kids.push(h('p', { class: 'muted', text: 'Crée ton quiz pour que ' + o.name + ' te découvre.' + (m.otherQuizReady ? ' Son quiz est déjà prêt.' : '') }));
+        btn('pri', 'Créer mon quiz', function () { openMatchQuiz(m, refresh); });
+      } else kids.push(h('p', { class: 'muted', text: 'Ton quiz est prêt. En attente du quiz de ' + o.name + '.' }));
+    } else if (s === 'play') {
+      if (!m.iAnswered && m.toAnswer) {
+        kids.push(h('p', { class: 'muted', text: 'Réponds au quiz de ' + o.name + ' (' + m.toAnswer.questions.length + ' questions).' }));
+        btn('pri', 'Répondre au quiz', function () { openMatchAnswer(m, refresh); });
+      } else kids.push(h('p', { class: 'muted', text: 'Tes réponses sont envoyées. En attente de ' + o.name + '.' }));
+    } else if (s === 'decide') {
+      if (m.scores) kids.push(h('div', { class: 'mscores' },
+        h('div', { class: 'msc' }, h('b', { text: m.scores.mine.score + '/' + m.scores.mine.total }), h('span', { text: 'Ton score sur son quiz' })),
+        h('div', { class: 'msc' }, h('b', { text: m.scores.theirs.score + '/' + m.scores.theirs.total }), h('span', { text: 'Son score sur ton quiz' }))));
+      if (!m.myDecision) {
+        kids.push(h('p', { class: 'muted', text: 'Alors, ça te plaît ?' }));
+        btn('pri', 'Match', call('/decide', { decision: 'match' }));
+        btn('ghost', 'Pas match', call('/decide', { decision: 'pass' }));
+      } else kids.push(h('p', { class: 'muted', text: 'Ta réponse est enregistrée. En attente de ' + o.name + '.' }));
+    } else if (s === 'contact') {
+      kids.push(h('p', { class: 'muted', text: 'C’est un match ! Donnez chacun votre numéro WhatsApp : vous les verrez en même temps.' }));
+      if (!m.iSubmitted) btn('pri', 'Entrer mon numéro WhatsApp', function () { whatsappSheet(m, refresh); });
+      else kids.push(h('p', { class: 'muted', text: 'Ton numéro est enregistré. En attente de ' + o.name + '.' }));
+    } else if (s === 'done') {
+      var num = m.otherWhatsapp;
+      var digits = num.replace(/\D/g, '');
+      kids.push(h('p', { class: 'muted', text: 'Voici le numéro WhatsApp de ' + o.name + ' :' }));
+      kids.push(h('div', { class: 'mnum', text: num }));
+      var wa = h('a', { class: 'btn pri', href: 'https://wa.me/' + digits, target: '_blank', rel: 'noopener noreferrer' }, ic('send'), 'Écrire sur WhatsApp');
+      act.appendChild(wa);
+      btn('ghost', 'Copier', function () { copyText(num).then(function () { toast('Numéro copié'); }); });
+    } else {
+      kids.push(h('p', { class: 'muted', text: MATCH_END[m.endReason] || 'Ce match est terminé.' }));
+    }
+    if (act.children.length) kids.push(act);
+    if (MATCH_END_ACTIVE(s)) kids.push(h('button', { class: 'lk', type: 'button', style: 'justify-self:start', on: { click: function () { endSheet(m, refresh); } } }, 'Quitter ce match'));
+    return h('div', { class: 'mcard' }, kids);
+  }
+  function MATCH_END_ACTIVE(s) { return s !== 'ended'; }
+
+  async function renderMatch(view, bar, stale) {
+    view.appendChild(skeletons(2));
+    var d;
+    try { d = await api('/api/match'); }
+    catch (e) { if (stale()) return; view.textContent = ''; view.appendChild(emptyState('refresh', 'Chargement impossible', explain(e))); return; }
+    if (stale()) return;
+    async function refresh() { try { d = await api('/api/match'); loadNotifs(); } catch (e) { toast(explain(e), 'err'); } paint(); }
+    function paint() {
+      view.textContent = '';
+      var u = d.usage;
+      var find = h('button', { class: 'btn pri block xl', type: 'button' }, ic('send'), 'Trouver un match');
+      find.disabled = !d.eligible || u.used >= u.limit || u.active >= u.activeLimit;
+      find.addEventListener('click', async function () {
+        find.classList.add('loading');
+        try {
+          var r = await api('/api/match/request', { method: 'POST', body: {} });
+          if (!r.found) toast('Personne de disponible pour le moment. Réessaie plus tard.');
+          else toast('Demande envoyée');
+          await refresh();
+        } catch (e) {
+          find.classList.remove('loading');
+          if (e.code === 'match_limit' || e.code === 'match_active_limit') { upgradeSheet(explain(e)); return; }
+          toast(explain(e), 'err');
+        }
+      });
+      var tgl = h('button', { class: 'tgl', type: 'button', style: 'width:100%', 'aria-pressed': String(d.open) }, h('span', { text: 'Recevoir des demandes de match' }), h('span', { class: 'sw' + (d.open ? ' on' : '') }));
+      tgl.addEventListener('click', async function () {
+        var next = !d.open;
+        try { await api('/api/match/settings', { method: 'POST', body: { open: next } }); d.open = next; toast(next ? 'Demandes activées' : 'Demandes désactivées'); paint(); }
+        catch (e) { toast(explain(e), 'err'); }
+      });
+      var intro = h('div', { class: 'card' },
+        h('div', { class: 'h3', text: 'Match' }),
+        h('p', { class: 'muted', text: d.eligible ? 'On te propose une personne du sexe opposé. Si elle accepte, vous créez chacun un quiz, vous répondez à celui de l’autre, puis vous choisissez : match ou pas match. Si vous dites oui tous les deux, vous échangez vos numéros WhatsApp.' : 'Le Match est réservé aux personnes de ' + d.minAge + ' ans et plus, avec un profil complet (sexe et date de naissance).' }),
+        h('p', { class: 'muted', style: 'font-size:13.5px;margin-top:8px', text: 'Demandes ce mois-ci : ' + u.used + ' / ' + u.limit + ' · Matchs en cours : ' + u.active + ' / ' + u.activeLimit + (S.me.plan === 'premium' ? '' : ' (Premium : plus de demandes)') }),
+        find,
+        S.me.plan === 'premium' ? null : h('button', { class: 'lk', type: 'button', style: 'margin-top:10px', on: { click: plansSheet } }, 'Voir la différence Gratuit / Premium'),
+        h('div', { style: 'margin-top:14px' }, tgl));
+      view.appendChild(intro);
+      if (!d.items.length) {
+        view.appendChild(emptyState('chat', 'Aucun match pour l’instant', 'Appuie sur « Trouver un match » pour commencer.'));
+      } else {
+        var box = h('div', { class: 'mq' });
+        d.items.forEach(function (m) { box.appendChild(matchCard(m, refresh)); });
+        view.appendChild(box);
+      }
+      Array.prototype.forEach.call(view.children, function (c, i) { c.style.setProperty('--i', Math.min(i, 8)); });
+    }
+    paint();
+  }
+
   function renderProfile(view) {
     var me = S.me;
     var head = h('div', { class: 'prof' },
@@ -1845,8 +2383,14 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
           copy, share));
     }
     var planRow = me.plan === 'premium' ? null : row('star', 'Passer au Premium', function () { upgradeSheet(''); });
+    var plansRow = row('list', 'Gratuit ou Premium : comparer', plansSheet);
     var rows = h('div', { class: 'rows' },
       planRow,
+      plansRow,
+      row('shield', 'Sécuriser mon compte (Google / Apple)', secureSheet),
+      me.hasPin ? row('lock', 'Changer mon code secret', pinSheet) : null,
+      me.birthLocked ? null : row('user', 'Confirmer ma date de naissance', birthSheet),
+      row('chat', 'Sondages', function () { go('polls'); }),
       row('edit', 'Nom affiché sur mes liens', editNameSheet),
       row('user', 'Changer mon pseudo', editUserSheet),
       S.installEvt ? row('download', 'Installer l’application', async function () {
@@ -1878,6 +2422,8 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     home: ['Accueil', renderHome],
     quiz: ['Mes quiz', renderQuiz],
     messages: ['Messages', renderMessages],
+    match: ['Match', renderMatch],
+    polls: ['Sondages', renderPolls],
     profile: ['Profil', renderProfile]
   };
 
@@ -2212,7 +2758,8 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
   // Fenêtre bloquante : compléter âge et sexe pour les comptes anciens
   function blockingProfileSheet() {
     return openSheet(function (card, close) {
-      var ageInput = h('input', { class: 'inp', type: 'number', inputmode: 'numeric', min: '13', max: '110', placeholder: 'Ton âge', 'aria-label': 'Ton âge' });
+      var ageInput = h('input', { class: 'inp', type: 'date', 'aria-label': 'Ta date de naissance', autocomplete: 'bday' });
+      (function () { var n = new Date(); function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } ageInput.max = iso(new Date(n.getFullYear() - 13, n.getMonth(), n.getDate())); ageInput.min = iso(new Date(n.getFullYear() - 110, n.getMonth(), n.getDate())); })();
       var sexM = h('button', { class: 'btn soft', type: 'button', 'aria-checked': 'false' }, 'Masculin');
       var sexF = h('button', { class: 'btn soft', type: 'button', 'aria-checked': 'false' }, 'Féminin');
       var sel = '';
@@ -2229,21 +2776,20 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       var hint = h('p', { class: 'muted', style: 'font-size:13px;text-align:center' }, 'Ces infos sont obligatoires pour continuer.');
       add(card, [
         h('h3', { text: 'Complète ton profil' }),
-        h('p', { class: 'muted', text: 'Ton âge et ton sexe sont requis pour utiliser Lisolo.' }),
+        h('p', { class: 'muted', text: 'Ta date de naissance et ton sexe sont requis pour utiliser Lisolo.' }),
         h('div', { class: 'row2' },
-          h('div', null, h('label', { class: 'lbl', text: 'Âge' }), ageInput),
+          h('div', null, h('label', { class: 'lbl', text: 'Date de naissance' }), ageInput),
           h('div', null, h('label', { class: 'lbl', text: 'Sexe' }), h('div', { class: 'seg' }, sexM, sexF))
         ),
         hint,
         go
       ]);
       go.addEventListener('click', async function () {
-        var age = Number(ageInput.value);
-        if (!age || age < 13 || age > 110) { hint.textContent = 'Âge invalide (13 à 110).'; hint.className = 'muted bad'; return; }
+        if (!ageInput.value) { hint.textContent = 'Choisis ta date de naissance.'; hint.className = 'muted bad'; return; }
         if (!sel) { hint.textContent = 'Choisis Masculin ou Féminin.'; hint.className = 'muted bad'; return; }
         go.classList.add('loading');
         try {
-          var birth = (new Date().getFullYear() - age) + '-01-01';
+          var birth = ageInput.value;
           await api('/api/me', { method: 'PATCH', body: { birthDate: birth, gender: sel } });
           await loadMe(true);
           close();
@@ -2309,6 +2855,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     logoImage().catch(function () {});
     hideBoot();
     handlePayReturn();
+    try { if (!localStorage.getItem('lisolo_plans_seen')) { localStorage.setItem('lisolo_plans_seen', '1'); setTimeout(plansSheet, 1200); } } catch (e) {}
   }
 
   function boot() {
