@@ -118,8 +118,6 @@ a{color:var(--o2);font-weight:700}
 .terms-row label{font-size:13px;color:var(--mut);line-height:1.45;cursor:pointer}
 .terms-row a{color:var(--o2);text-decoration:underline;text-underline-offset:2px}
 
-.link-validate{margin-top:14px;text-align:center}
-.link-validate .btn{width:auto;padding:0 20px;font-size:14px}
 
 @media(max-width:860px){
   .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
@@ -132,13 +130,27 @@ a{color:var(--o2);font-weight:700}
   .panel{margin-top:-32px;border-radius:30px 30px 0 0;position:relative;z-index:3;align-items:flex-start;padding:26px 20px calc(28px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.14)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+
+.soc{width:100%;margin-top:10px;gap:12px}
+.soc .ic{width:22px;height:22px}
+.social{margin-top:16px}
+.or{position:relative;text-align:center;margin:16px 0 2px;color:var(--mut);font-size:13px;font-weight:700}
+.or::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line)}
+.or span{position:relative;background:#fff;padding:0 12px}
+.forgot{display:block;margin:12px auto 0;font-size:14px;font-weight:800;color:var(--o2);text-decoration:underline;text-underline-offset:3px}
+.recover{margin-top:12px;background:var(--tint);border:1px solid var(--tint2);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.5;color:var(--ink)}
+.recover b{display:block;margin-bottom:4px}
+.plans{margin-top:14px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px}
+.plans summary{cursor:pointer;font-weight:800;font-size:14.5px;color:var(--o2)}
+.ptable{margin-top:10px;display:grid;gap:2px;font-size:13px}
+.pr{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.pr.ph{border-top:0;font-weight:800;color:var(--mut)}
+.pr span:nth-child(n+2){text-align:center}
+.pr .pp{font-weight:800;color:var(--o3)}
+.hint.ok{color:var(--o3)}
 </style>
 </head>
 <body class="ready">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-google" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.874 2.6836-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.4673-.8059 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8591-3.0477.8591-2.3441 0-4.3282-1.5832-5.0359-3.7105H.9573v2.3318C2.4382 15.9832 5.4818 18 9 18z"/><path fill="#FBBC05" d="M3.9641 10.71c-.18-.54-.2823-1.1168-.2823-1.71s.1023-1.17.2823-1.71V4.9582H.9573A8.9965 8.9965 0 0 0 0 9c0 1.4523.3477 2.8268.9573 4.0418L3.9641 10.71z"/><path fill="#EA4335" d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.3459l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.9641 7.29C4.6718 5.1627 6.6559 3.5795 9 3.5795z"/></symbol>
-</svg>
-
 <main class="shell">
   <section class="hero">
     <div class="hero-in">
@@ -148,83 +160,128 @@ a{color:var(--o2);font-weight:700}
       </div>
       <div class="brand">Lisolo</div>
       <h1 class="hl"><span class="ln">Dis tout.</span><span class="ln">Reste anonyme.</span></h1>
-      <p class="sub">Messages anonymes et quiz, pensés pour la RDC. Partage ton lien et découvre ce que les gens pensent vraiment.</p>
+      <p class="sub">Messages anonymes, quiz et match, pensés pour la RDC. Partage ton lien et découvre ce que les gens pensent vraiment.</p>
     </div>
   </section>
 
   <section class="panel">
     <div class="card" id="card">
-      <header class="ch">
-        <h2 id="chTitle">Crée ton lien</h2>
-        <p id="chSub">Choisis un pseudo et un code secret. 15 secondes, sans email.</p>
-      </header>
+      <div id="mainView">
+        <header class="ch">
+          <h2 id="chTitle">Crée ton lien</h2>
+          <p id="chSub">Un pseudo, une date de naissance, un code secret. 15 secondes, sans email.</p>
+        </header>
 
-      <div class="msg" id="notice" hidden></div>
-      <div class="msg" id="msg" role="alert" aria-live="polite" hidden></div>
+        <div class="msg" id="msg" role="alert" aria-live="polite" hidden></div>
 
-      <div class="seg" role="tablist" aria-label="Choisir une action">
-        <button type="button" role="tab" id="tabReg" aria-selected="true">Créer mon lien</button>
-        <button type="button" role="tab" id="tabLog" aria-selected="false">J’ai un compte</button>
+        <div class="seg" role="tablist" aria-label="Choisir une action">
+          <button type="button" role="tab" id="tabReg" aria-selected="true">Créer mon lien</button>
+          <button type="button" role="tab" id="tabLog" aria-selected="false">J’ai un compte</button>
+        </div>
+
+        <div class="social" id="social">
+          <button type="button" class="btn sec soc" id="googleBtn">
+            <svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2.1 1.4-4.8 2.3-7.6 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+            <span id="googleLabel">Continuer avec Google</span>
+          </button>
+          <button type="button" class="btn sec soc" id="appleBtn" hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
+            <span id="appleLabel">Continuer avec Apple</span>
+          </button>
+          <div class="or"><span>ou avec un pseudo</span></div>
+        </div>
+
+        <form class="pf" id="pinForm" novalidate>
+          <div class="fld">
+            <label for="pseudo">Pseudo</label>
+            <div class="inp has-pre">
+              <span class="pre">@</span>
+              <input id="pseudo" name="username" type="text" inputmode="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ton_pseudo" maxlength="20">
+            </div>
+            <div class="hint" id="pseudoHint"></div>
+            <div class="variants" id="pseudoVariants" hidden></div>
+          </div>
+
+          <div class="fld reg-only">
+            <label for="birthDate">Date de naissance</label>
+            <div class="inp">
+              <input id="birthDate" name="bday" type="date" autocomplete="bday">
+            </div>
+            <div class="hint" id="birthHint">Ton âge est calculé automatiquement et tu reçois un message le jour de ton anniversaire.</div>
+          </div>
+
+          <div class="fld reg-only">
+            <label>Sexe</label>
+            <div class="seg" role="radiogroup" aria-label="Sexe">
+              <button type="button" role="radio" id="sexM" aria-checked="false">Masculin</button>
+              <button type="button" role="radio" id="sexF" aria-checked="false">Féminin</button>
+            </div>
+          </div>
+
+          <div class="fld">
+            <label for="pin">Code secret (4 à 6 chiffres)</label>
+            <div class="inp pin-wrap">
+              <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="••••" maxlength="6">
+              <button type="button" class="eye" id="eye" aria-label="Afficher le code">Voir</button>
+            </div>
+            <div class="hint" id="pinHint"></div>
+          </div>
+
+          <div class="terms-row reg-only">
+            <input type="checkbox" id="termsAgree">
+            <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">Conditions Générales d’Utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">Politique de Confidentialité</a>.</label>
+          </div>
+
+          <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
+        </form>
+
+        <button type="button" class="forgot log-only" id="forgotBtn">Code oublié ?</button>
+        <div class="recover log-only" id="recover" hidden>
+          <b>Récupérer mon compte</b>
+          <p>Si tu as lié Google ou Apple à ton compte (dans Profil, Sécuriser mon compte), utilise le même bouton ci-dessus : tu retrouves ton compte, tu n’en crées pas un nouveau.</p>
+        </div>
+
+        <details class="plans reg-only" id="plans">
+          <summary>Gratuit ou Premium : quelle différence ?</summary>
+          <div class="ptable" id="ptable"></div>
+        </details>
+
+        <p class="fine" id="consent">En créant ton compte, tu confirmes avoir au moins 13 ans.</p>
       </div>
 
-      <form class="pf" id="pinForm" novalidate>
-        <div class="fld">
-          <label for="pseudo">Pseudo</label>
-          <div class="inp has-pre">
-            <span class="pre">@</span>
-            <input id="pseudo" name="username" type="text" inputmode="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ton_pseudo" maxlength="20">
+      <div id="completeView" hidden>
+        <header class="ch">
+          <h2>Finalise ton compte</h2>
+          <p id="cSub">Choisis ton pseudo public, ta date de naissance et ton sexe.</p>
+        </header>
+        <div class="msg" id="cMsg" role="alert" aria-live="polite" hidden></div>
+        <form class="pf" id="cForm" novalidate style="margin-top:18px">
+          <div class="fld">
+            <label for="cPseudo">Pseudo</label>
+            <div class="inp has-pre"><span class="pre">@</span>
+              <input id="cPseudo" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ton_pseudo" maxlength="20"></div>
+            <div class="hint" id="cPseudoHint"></div>
           </div>
-          <div class="hint" id="pseudoHint"></div>
-          <div class="variants" id="pseudoVariants" hidden></div>
-        </div>
-
-        <div class="fld reg-only">
-          <label for="birthDate">Date de naissance</label>
-          <div class="inp">
-            <input id="birthDate" name="birthDate" type="date" autocomplete="bday">
+          <div class="fld">
+            <label for="cBirth">Date de naissance</label>
+            <div class="inp"><input id="cBirth" type="date" autocomplete="bday"></div>
+            <div class="hint" id="cBirthHint"></div>
           </div>
-          <div class="hint" id="birthHint"></div>
-        </div>
-
-        <div class="fld reg-only">
-          <label>Âge (calculé automatiquement)</label>
-          <div class="inp">
-            <input id="age" name="age" type="number" inputmode="numeric" min="13" max="110" placeholder="Ton âge" readonly autocomplete="off">
+          <div class="fld">
+            <label>Sexe</label>
+            <div class="seg" role="radiogroup" aria-label="Sexe">
+              <button type="button" role="radio" id="cSexM" aria-checked="false">Masculin</button>
+              <button type="button" role="radio" id="cSexF" aria-checked="false">Féminin</button>
+            </div>
           </div>
-          <div class="hint" id="ageHint"></div>
-        </div>
-
-        <div class="fld reg-only">
-          <label>Sexe</label>
-          <div class="seg" role="radiogroup" aria-label="Sexe">
-            <button type="button" role="radio" id="sexM" aria-checked="false">Masculin</button>
-            <button type="button" role="radio" id="sexF" aria-checked="false">Féminin</button>
+          <div class="terms-row">
+            <input type="checkbox" id="cTerms">
+            <label for="cTerms">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">Conditions Générales d’Utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">Politique de Confidentialité</a>.</label>
           </div>
-          <div class="hint" id="sexHint"></div>
-        </div>
-
-        <div class="fld">
-          <label for="pin">Code secret (4 à 6 chiffres)</label>
-          <div class="inp pin-wrap">
-            <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="••••" maxlength="6">
-            <button type="button" class="eye" id="eye" aria-label="Afficher le code">Voir</button>
-          </div>
-          <div class="hint" id="pinHint"></div>
-        </div>
-
-        <div class="terms-row reg-only">
-          <input type="checkbox" id="termsAgree">
-          <label for="termsAgree">J’ai lu et j’accepte les <a href="/legal" target="_blank" rel="noopener">Conditions Générales d’Utilisation</a> et la <a href="/legal" target="_blank" rel="noopener">Politique de Confidentialité</a>.</label>
-        </div>
-
-        <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
-      </form>
-
-      <div class="link-validate reg-only">
-        <button class="btn sec" type="button" id="linkValidate">Je n’ai pas reçu le lien de validation</button>
+          <button class="btn pri" type="submit" id="cSubmit">Créer mon compte</button>
+          <button class="btn sec" type="button" id="cCancel">Annuler</button>
+        </form>
       </div>
-
-      <p class="fine" id="consent">En créant ton compte, tu confirmes avoir au moins 13 ans.</p>
 
       <a class="back" href="/">Retour à l’accueil</a>
     </div>
@@ -250,7 +307,7 @@ const deviceId = (() => {
   try {
     let d = localStorage.getItem('lisolo_dev');
     if (!d) {
-      d = (window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2) + Date.now());
+      d = window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2) + Date.now();
       localStorage.setItem('lisolo_dev', d);
     }
     return d;
@@ -272,11 +329,14 @@ const TEXT = {
   too_many_requests: 'Trop de requêtes. Réessaie dans quelques minutes.',
   forbidden: 'Requête refusée. Recharge la page.',
   invalid_token: 'Connexion invalide. Réessaie.',
-  config_missing: 'Configuration manquante côté serveur.',
-  birth_required: 'La date de naissance est requise.',
+  recent_login_required: 'Connexion trop ancienne. Appuie de nouveau sur Google ou Apple.',
+  provider_unsupported: 'Ce mode de connexion n’est pas pris en charge.',
+  config_missing: 'Connexion Google / Apple non configurée sur le serveur.',
+  banned: 'Ce compte a été suspendu.',
+  birth_required: 'Ta date de naissance est requise.',
   birth_invalid: 'Date de naissance invalide.',
   age_too_young: 'Tu dois avoir au moins 13 ans.',
-  gender_invalid: 'Merci de choisir Masculin ou Féminin.',
+  gender_invalid: 'Choisis Masculin ou Féminin.',
   server_error: 'Une erreur est survenue. Réessaie.',
 };
 const explain = (e) => TEXT[(e && (e.code || e.message)) || ''] || 'Une erreur est survenue. Réessaie.';
@@ -290,11 +350,7 @@ async function api(path, opts = {}) {
     signal: opts.signal,
   });
   let data = null;
-  try {
-    data = await res.json();
-  } catch (e) {
-    data = null;
-  }
+  try { data = await res.json(); } catch (e) { data = null; }
   if (!res.ok) {
     const err = new Error((data && data.error) || 'server_error');
     err.code = (data && data.error) || 'server_error';
@@ -309,7 +365,6 @@ const msgEl = $('#msg');
 const form = $('#pinForm');
 const pseudoEl = $('#pseudo');
 const birthEl = $('#birthDate');
-const ageEl = $('#age');
 const sexM = $('#sexM');
 const sexF = $('#sexF');
 const pinEl = $('#pin');
@@ -318,57 +373,130 @@ const termsCb = $('#termsAgree');
 let busy = false;
 let mode = 'register';
 let selectedSex = '';
-let pseudoTimer = null;
+let cSex = '';
+let pendingToken = '';
+let timers = {};
 
-function showMsg(text, kind) {
-  msgEl.textContent = text;
-  msgEl.className = 'msg' + (kind === 'info' ? ' info' : '');
-  msgEl.hidden = false;
+const normPseudo = (v) => String(v || '').trim().toLowerCase().replace(/^@/, '');
+const sanitizePseudo = (v) => v.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 20);
+
+function showMsg(el, text, kind) {
+  el.textContent = text;
+  el.className = 'msg' + (kind === 'info' ? ' info' : '');
+  el.hidden = false;
   if (kind !== 'info') {
     card.classList.remove('shake');
     void card.offsetWidth;
     card.classList.add('shake');
   }
 }
-function clearMsg() {
-  msgEl.hidden = true;
-  msgEl.textContent = '';
+const clearMsg = (el) => { el.hidden = true; el.textContent = ''; };
+
+// ----- Date de naissance -----
+function isoDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function setBirthBounds(el) {
+  const now = new Date();
+  el.max = isoDate(new Date(now.getFullYear() - 13, now.getMonth(), now.getDate()));
+  el.min = isoDate(new Date(now.getFullYear() - 110, now.getMonth(), now.getDate()));
+}
+function ageOf(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  if (now.getMonth() < m - 1 || (now.getMonth() === m - 1 && now.getDate() < d)) age -= 1;
+  return age;
+}
+function birthProblem(iso) {
+  const a = ageOf(iso);
+  if (a === null) return TEXT.birth_required;
+  if (a < 13) return TEXT.age_too_young;
+  if (a > 110) return TEXT.birth_invalid;
+  return '';
+}
+function birthHint(el, hintEl, base) {
+  const iso = el.value;
+  if (!iso) { hintEl.textContent = base; hintEl.className = 'hint'; return; }
+  const p = birthProblem(iso);
+  hintEl.textContent = p || 'Tu as ' + ageOf(iso) + ' ans.';
+  hintEl.className = 'hint' + (p ? ' bad' : ' ok');
+}
+
+// ----- Disponibilité du pseudo -----
+function checkPseudo(v, el, hintEl, variantsEl) {
+  if (variantsEl) variantsEl.hidden = true;
+  el.dataset.available = 'false';
+  if (!v || v.length < 3) { hintEl.textContent = 'Au moins 3 caractères.'; hintEl.className = 'hint'; syncGates(); return; }
+  hintEl.textContent = 'Vérification…';
+  hintEl.className = 'hint';
+  el.dataset.available = 'pending';
+  syncGates();
+  clearTimeout(timers[el.id]);
+  timers[el.id] = setTimeout(async () => {
+    try {
+      await api('/api/public/u/' + encodeURIComponent(v));
+      hintEl.textContent = TEXT.username_taken;
+      hintEl.className = 'hint bad';
+      if (variantsEl) {
+        variantsEl.hidden = false;
+        variantsEl.textContent = '';
+        const base = v.replace(/[0-9]+$/, '');
+        for (let i = 1; i <= 3; i++) {
+          const cand = base + i;
+          if (!PSEUDO_RE.test(cand)) continue;
+          const vb = document.createElement('button');
+          vb.type = 'button';
+          vb.className = 'vbtn';
+          vb.textContent = cand;
+          vb.addEventListener('click', () => { el.value = cand; el.dispatchEvent(new Event('input')); });
+          variantsEl.appendChild(vb);
+        }
+      }
+    } catch (e) {
+      if (e.status === 404) {
+        hintEl.textContent = 'Pseudo disponible.';
+        hintEl.className = 'hint ok';
+        el.dataset.available = 'true';
+      } else {
+        hintEl.textContent = 'Vérification impossible.';
+        hintEl.className = 'hint';
+      }
+    }
+    syncGates();
+  }, 400);
 }
 
 function syncGates() {
-  submitBtn.disabled = busy;
+  const pin = /^\d{4,6}$/.test(pinEl.value);
   if (mode === 'register') {
-    submitBtn.disabled = submitBtn.disabled || !termsCb.checked || !selectedSex || !/^\d{4,6}$/.test(pinEl.value) || pseudoEl.dataset.available !== 'true';
+    submitBtn.disabled = busy || !termsCb.checked || !selectedSex || !pin || !birthEl.value || !!birthProblem(birthEl.value) || pseudoEl.dataset.available !== 'true';
   } else {
-    submitBtn.disabled = submitBtn.disabled || !/^\d{4,6}$/.test(pinEl.value);
+    submitBtn.disabled = busy || !pin || !PSEUDO_RE.test(normPseudo(pseudoEl.value));
   }
+  $('#cSubmit').disabled = busy || !$('#cTerms').checked || !cSex || !$('#cBirth').value || !!birthProblem($('#cBirth').value) || $('#cPseudo').dataset.available !== 'true';
 }
 
-function run(btn, fn) {
+async function run(btn, fn, msg) {
   busy = true;
-  if (btn) btn.classList.add('loading');
+  btn.classList.add('loading');
   card.classList.add('is-busy');
   syncGates();
   try {
     await fn();
   } catch (e) {
-    handleError(e);
+    if (e && e.code === 'account_created_login') { setMode('login'); showMsg(msgEl, explain(e), 'info'); }
+    else if (e && e.silent) { /* fenêtre fermée par l'utilisateur */ }
+    else showMsg(msg || msgEl, e && e.local ? e.message : explain(e));
   } finally {
     busy = false;
-    if (btn) btn.classList.remove('loading');
+    btn.classList.remove('loading');
     card.classList.remove('is-busy');
     syncGates();
   }
-}
-
-function handleError(e) {
-  const c = e && e.code;
-  if (c === 'account_created_login') {
-    setMode('login');
-    showMsg(explain(e), 'info');
-    return;
-  }
-  showMsg(explain(e));
 }
 
 function setMode(m) {
@@ -378,19 +506,22 @@ function setMode(m) {
   $('#tabLog').setAttribute('aria-selected', String(!reg));
   $('#chTitle').textContent = reg ? 'Crée ton lien' : 'Content de te revoir';
   $('#chSub').textContent = reg
-    ? 'Choisis un pseudo et un code secret. 15 secondes, sans email.'
-    : 'Entre ton pseudo et ton code secret.';
+    ? 'Un pseudo, une date de naissance, un code secret. 15 secondes, sans email.'
+    : 'Entre ton pseudo et ton code secret, ou continue avec Google ou Apple.';
   submitBtn.textContent = reg ? 'Créer mon lien' : 'Me connecter';
   pinEl.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
-  $('#pinHint').textContent = reg ? 'Retiens bien ton code : sans email, on ne peut pas le récupérer.' : '';
+  $('#pinHint').textContent = reg ? 'Retiens bien ce code. Pour pouvoir récupérer ton compte, lie Google ou Apple depuis ton profil.' : '';
   $('#pinHint').className = 'hint';
   $('#pseudoHint').textContent = '';
   $('#pseudoHint').className = 'hint';
   $('#pseudoVariants').hidden = true;
-
-  $$('.reg-only').forEach(el => el.hidden = !reg);
+  $('#recover').hidden = true;
+  $$('.reg-only').forEach((el) => { el.hidden = !reg; });
+  $$('.log-only').forEach((el) => { el.hidden = reg || el.id === 'recover'; });
+  $('#consent').hidden = !reg;
+  if (reg && pseudoEl.value) checkPseudo(sanitizePseudo(pseudoEl.value), pseudoEl, $('#pseudoHint'), $('#pseudoVariants'));
   syncGates();
-  clearMsg();
+  clearMsg(msgEl);
 }
 
 function celebrate() {
@@ -400,109 +531,26 @@ function celebrate() {
   setTimeout(() => location.replace(nextUrl), 1000);
 }
 
-function sanitizePseudo(v) {
-  return v.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 20);
-}
-
-function checkPseudoAvailability(v) {
-  const h = $('#pseudoHint');
-  const variantsBox = $('#pseudoVariants');
-  if (!v || v.length < 3) {
-    h.textContent = 'Au moins 3 caractères.';
-    h.className = 'hint';
-    variantsBox.hidden = true;
-    pseudoEl.dataset.available = 'false';
-    syncGates();
-    return;
-  }
-  h.textContent = 'Vérification…';
-  h.className = 'hint';
-  variantsBox.hidden = true;
-  pseudoEl.dataset.available = 'pending';
-  syncGates();
-
-  clearTimeout(pseudoTimer);
-  pseudoTimer = setTimeout(async () => {
-    try {
-      await api('/api/public/u/' + encodeURIComponent(v));
-      h.textContent = 'Ce pseudo n’est pas disponible.';
-      h.className = 'hint bad';
-      variantsBox.hidden = false;
-      variantsBox.textContent = '';
-      const base = v.replace(/[0-9]+$/, '');
-      for (let i = 1; i <= 3; i++) {
-        const cand = base + i;
-        if (!PSEUDO_RE.test(cand)) continue;
-        const vb = document.createElement('button');
-        vb.type = 'button';
-        vb.className = 'vbtn';
-        vb.textContent = cand;
-        const ic = document.createElement('span');
-        ic.className = 'ic';
-        vb.appendChild(ic);
-        vb.addEventListener('click', () => { pseudoEl.value = cand; pseudoEl.dispatchEvent(new Event('input')); });
-        variantsBox.appendChild(vb);
-      }
-      pseudoEl.dataset.available = 'false';
-    } catch (e) {
-      if (e.status === 404) {
-        h.textContent = 'Pseudo disponible.';
-        h.className = 'hint ok';
-        variantsBox.hidden = true;
-        pseudoEl.dataset.available = 'true';
-      } else {
-        h.textContent = 'Vérification impossible.';
-        h.className = 'hint';
-        pseudoEl.dataset.available = 'false';
-      }
-    }
-    syncGates();
-  }, 400);
-}
-
+// ----- Formulaire pseudo + code -----
 pseudoEl.addEventListener('input', (e) => {
   const v = sanitizePseudo(e.target.value);
   if (v !== e.target.value) e.target.value = v;
-  if (mode === 'register') checkPseudoAvailability(v);
+  if (mode === 'register') checkPseudo(v, pseudoEl, $('#pseudoHint'), $('#pseudoVariants'));
+  else syncGates();
 });
-
-birthEl.addEventListener('input', (e) => {
-  const v = e.target.value;
-  const h = $('#birthHint');
-  const ageInput = $('#age');
-  if (!v) { h.textContent = ''; h.className = 'hint'; ageEl.value = ''; syncGates(); return; }
-  const birth = new Date(v);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  if (age < 13) { h.textContent = 'Tu dois avoir au moins 13 ans.'; h.className = 'hint bad'; ageEl.value = ''; syncGates(); return; }
-  if (age > 110) { h.textContent = 'Âge invalide.'; h.className = 'hint bad'; ageEl.value = ''; syncGates(); return; }
-  h.textContent = '';
-  h.className = 'hint';
-  ageEl.value = age;
-  syncGates();
-});
-
-function selectSex(el) {
-  selectedSex = el.id === 'sexM' ? 'masculin' : 'féminin';
-  sexM.setAttribute('aria-checked', String(el === sexM));
-  sexF.setAttribute('aria-checked', String(el === sexF));
-  $('#sexHint').textContent = '';
-  $('#sexHint').className = 'hint';
-  syncGates();
-}
-sexM.addEventListener('click', () => selectSex(sexM));
-sexF.addEventListener('click', () => selectSex(sexF));
-
+birthEl.addEventListener('input', () => { birthHint(birthEl, $('#birthHint'), 'Ton âge est calculé automatiquement et tu reçois un message le jour de ton anniversaire.'); syncGates(); });
 pinEl.addEventListener('input', (e) => {
   const v = e.target.value.replace(/\D/g, '').slice(0, 6);
   if (v !== e.target.value) e.target.value = v;
   syncGates();
 });
-
 termsCb.addEventListener('change', syncGates);
-pinEl.addEventListener('input', syncGates);
+function pickSex(m, f, mEl, fEl, set) {
+  mEl.addEventListener('click', () => { set('masculin'); mEl.setAttribute('aria-checked', 'true'); fEl.setAttribute('aria-checked', 'false'); syncGates(); });
+  fEl.addEventListener('click', () => { set('féminin'); fEl.setAttribute('aria-checked', 'true'); mEl.setAttribute('aria-checked', 'false'); syncGates(); });
+}
+pickSex(0, 0, sexM, sexF, (v) => { selectedSex = v; });
+pickSex(0, 0, $('#cSexM'), $('#cSexF'), (v) => { cSex = v; });
 
 $('#eye').addEventListener('click', () => {
   const show = pinEl.type === 'password';
@@ -510,29 +558,26 @@ $('#eye').addEventListener('click', () => {
   $('#eye').textContent = show ? 'Cacher' : 'Voir';
   $('#eye').setAttribute('aria-label', show ? 'Cacher le code' : 'Afficher le code');
 });
-
 $('#tabReg').addEventListener('click', () => setMode('register'));
 $('#tabLog').addEventListener('click', () => setMode('login'));
+$('#forgotBtn').addEventListener('click', () => { $('#recover').hidden = !$('#recover').hidden; });
 
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (busy) return;
-  clearMsg();
+  clearMsg(msgEl);
   const username = normPseudo(pseudoEl.value);
   const pin = pinEl.value;
-  if (!PSEUDO_RE.test(username)) return showMsg(TEXT.username_invalid);
-  if (!/^\d{4,6}$/.test(pin)) return showMsg(TEXT.pin_invalid);
-
+  if (!PSEUDO_RE.test(username)) return showMsg(msgEl, TEXT.username_invalid);
+  if (!/^\d{4,6}$/.test(pin)) return showMsg(msgEl, TEXT.pin_invalid);
   if (mode === 'register') {
-    const birth = birthEl.value;
-    const age = Number(ageEl.value);
-    if (!birth) return showMsg(TEXT.birth_required);
-    if (!age || age < 13 || age > 110) return showMsg(TEXT.birth_invalid);
-    if (pseudoEl.dataset.available !== 'true') return showMsg(TEXT.username_taken);
-    if (!selectedSex) return showMsg(TEXT.gender_invalid);
-    if (!termsCb.checked) return showMsg(TEXT.terms_required);
+    const bp = birthProblem(birthEl.value);
+    if (pseudoEl.dataset.available !== 'true') return showMsg(msgEl, TEXT.username_taken);
+    if (bp) return showMsg(msgEl, bp);
+    if (!selectedSex) return showMsg(msgEl, TEXT.gender_invalid);
+    if (!termsCb.checked) return showMsg(msgEl, TEXT.terms_required);
     run(submitBtn, async () => {
-      await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birth, gender: selectedSex } });
+      await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birthEl.value, gender: selectedSex } });
       celebrate();
     });
   } else {
@@ -543,20 +588,7 @@ form.addEventListener('submit', (ev) => {
   }
 });
 
-function normPseudo(v) {
-  return String(v || '').trim().toLowerCase().replace(/^@/, '');
-}
-
-$('#linkValidate').addEventListener('click', async () => {
-  try {
-    await api('/api/auth/resend-validation', { method: 'POST', body: {} });
-    showMsg('Lien de validation renvoyé.', 'info');
-  } catch (e) {
-    showMsg(explain(e));
-  }
-});
-
-// ---------- Google ----------
+// ----- Google / Apple -----
 const FB_VERSION = '10.14.1';
 let fb = null;
 let fbPromise = null;
@@ -570,58 +602,147 @@ async function initFirebase(cfg) {
   }
   const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
   const [a, m] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')]);
-  const app = a.initializeApp(f);
-  const auth = m.getAuth(app);
+  const auth = m.getAuth(a.initializeApp(f));
   await m.setPersistence(auth, m.inMemoryPersistence);
   auth.languageCode = 'fr';
   fb = { auth, m };
 }
-
 function loadFirebase() {
   if (!fbPromise) {
-    fbPromise = api('/api/config').then(initFirebase).catch((e) => {
-      fbPromise = null;
-      throw e;
-    });
+    fbPromise = api('/api/config').then(initFirebase).catch((e) => { fbPromise = null; throw e; });
   }
   return fbPromise;
 }
-
-async function finishGoogleSession() {
-  const user = fb.auth.currentUser;
-  if (!user) {
-    const e = new Error('invalid_token');
-    e.code = 'invalid_token';
-    throw e;
-  }
-  const idToken = await user.getIdToken();
-  await api('/api/auth/session', { method: 'POST', body: { idToken, acceptTerms: true, confirmAge: true } });
-  await signOutSafe();
-  celebrate();
-}
-
 async function signOutSafe() {
-  try {
-    if (fb) await fb.auth.signOut(fb.auth);
-  } catch (e) {}
+  try { if (fb) await fb.m.signOut(fb.auth); } catch (e) {}
 }
 
-$('#googleBtn').addEventListener('click', () => {
-  if (busy || !fb) return;
-  clearMsg();
-  const provider = new fb.m.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  run($('#googleBtn'), async () => {
-    await fb.m.signInWithPopup(fb.auth, provider);
-    await finishGoogleSession();
+async function providerToken(kind) {
+  await loadFirebase();
+  let provider;
+  if (kind === 'apple') {
+    provider = new fb.m.OAuthProvider('apple.com');
+    provider.addScope('email');
+  } else {
+    provider = new fb.m.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+  }
+  try {
+    const cred = await fb.m.signInWithPopup(fb.auth, provider);
+    return await cred.user.getIdToken();
+  } catch (e) {
+    const c = e && e.code;
+    if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') { const s = new Error('silent'); s.silent = true; throw s; }
+    const err = new Error(c === 'auth/popup-blocked' ? 'Ton navigateur a bloqué la fenêtre. Autorise-la, ou ouvre Lisolo dans Safari / Chrome.' : c === 'auth/unauthorized-domain' ? 'Ce domaine n’est pas autorisé dans Firebase (Authentication, Domaines autorisés).' : c === 'auth/operation-not-allowed' ? 'Ce mode de connexion n’est pas activé dans Firebase.' : 'Connexion impossible. Réessaie.');
+    err.local = true;
+    throw err;
+  }
+}
+
+async function socialSignIn(kind, btn) {
+  if (busy) return;
+  clearMsg(msgEl);
+  run(btn, async () => {
+    const token = await providerToken(kind);
+    try {
+      await api('/api/auth/session', { method: 'POST', body: { idToken: token } });
+      await signOutSafe();
+      celebrate();
+    } catch (e) {
+      if (e.status === 428) {
+        pendingToken = token;
+        showComplete();
+        return;
+      }
+      await signOutSafe();
+      throw e;
+    }
   });
+}
+$('#googleBtn').addEventListener('click', () => socialSignIn('google', $('#googleBtn')));
+$('#appleBtn').addEventListener('click', () => socialSignIn('apple', $('#appleBtn')));
+
+// Apple n'est proposé que sur les appareils Apple.
+const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('#appleBtn').hidden = !isApple;
+
+// ----- Finalisation d'un nouveau compte Google / Apple -----
+const cPseudo = $('#cPseudo');
+const cBirth = $('#cBirth');
+function showComplete() {
+  $('#mainView').hidden = true;
+  $('#completeView').hidden = false;
+  clearMsg($('#cMsg'));
+  if (mode === 'login') $('#cSub').textContent = 'Aucun compte lié à ce Google / Apple. Si tu continues, un nouveau compte sera créé.';
+  syncGates();
+}
+function hideComplete() {
+  pendingToken = '';
+  signOutSafe();
+  $('#completeView').hidden = true;
+  $('#mainView').hidden = false;
+}
+cPseudo.addEventListener('input', (e) => {
+  const v = sanitizePseudo(e.target.value);
+  if (v !== e.target.value) e.target.value = v;
+  checkPseudo(v, cPseudo, $('#cPseudoHint'), null);
+});
+cBirth.addEventListener('input', () => { birthHint(cBirth, $('#cBirthHint'), ''); syncGates(); });
+$('#cTerms').addEventListener('change', syncGates);
+$('#cCancel').addEventListener('click', hideComplete);
+$('#cForm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  if (busy || !pendingToken) return;
+  const username = normPseudo(cPseudo.value);
+  const bp = birthProblem(cBirth.value);
+  if (!PSEUDO_RE.test(username) || cPseudo.dataset.available !== 'true') return showMsg($('#cMsg'), TEXT.username_taken);
+  if (bp) return showMsg($('#cMsg'), bp);
+  if (!cSex) return showMsg($('#cMsg'), TEXT.gender_invalid);
+  run($('#cSubmit'), async () => {
+    try {
+      await api('/api/auth/session', { method: 'POST', body: { idToken: pendingToken, username, birthDate: cBirth.value, gender: cSex, acceptTerms: true, confirmAge: true } });
+    } catch (e) {
+      if (e.code === 'recent_login_required' || e.code === 'invalid_token') { hideComplete(); }
+      throw e;
+    }
+    await signOutSafe();
+    celebrate();
+  }, $('#cMsg'));
 });
 
-// ---------- Démarrage ----------
+// ----- Comparaison des offres -----
+function renderPlans(L) {
+  const f = L.free;
+  const p = L.premium;
+  const v = (x, unit) => (x === null || x === undefined ? 'Illimité' : x + (unit || ''));
+  const rows = [
+    ['Messages reçus par mois', v(f.messagesPerMonth), v(p.messagesPerMonth)],
+    ['Quiz actifs', v(f.quizzes), v(p.quizzes)],
+    ['Questions par quiz', v(f.questions), v(p.questions)],
+    ['Réponses par quiz', v(f.answersPerQuiz), v(p.answersPerQuiz)],
+    ['Historique des messages', f.historyDays ? f.historyDays + ' jours' : 'Complet', p.historyDays ? p.historyDays + ' jours' : 'Complet'],
+    ['Demandes de Match par mois', v(f.matchPerMonth), v(p.matchPerMonth)],
+    ['Matchs en cours', v(f.matchActive), v(p.matchActive)],
+  ];
+  const box = $('#ptable');
+  box.textContent = '';
+  const head = document.createElement('div');
+  head.className = 'pr ph';
+  ['', 'Gratuit', 'Premium'].forEach((t) => { const s = document.createElement('span'); s.textContent = t; head.appendChild(s); });
+  box.appendChild(head);
+  rows.forEach((r) => {
+    const el = document.createElement('div');
+    el.className = 'pr';
+    r.forEach((t, i) => { const s = document.createElement('span'); s.textContent = t; if (i === 2) s.className = 'pp'; el.appendChild(s); });
+    box.appendChild(el);
+  });
+}
+
+// ----- Démarrage -----
 (function init() {
-  const wantsLogin = params.get('mode') === 'login' || location.hash === '#login';
-  setMode(wantsLogin ? 'login' : 'register');
-  syncGates();
+  setBirthBounds(birthEl);
+  setBirthBounds(cBirth);
+  setMode(params.get('mode') === 'login' || location.hash === '#login' ? 'login' : 'register');
 
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), 6000);
@@ -630,12 +751,8 @@ $('#googleBtn').addEventListener('click', () => {
     .catch(() => {})
     .finally(() => clearTimeout(to));
 
-  loadFirebase().then(() => {
-    $('#googleBtn').disabled = false;
-    $('#googleLabel').textContent = 'Continuer avec Google';
-  }).catch(() => {
-    $('#googleLabel').textContent = 'Google (indisponible)';
-  });
+  api('/api/config').then((c) => { if (c && c.limits) renderPlans(c.limits); }).catch(() => {});
+  loadFirebase().catch(() => { $('#googleLabel').textContent = 'Google (indisponible)'; });
 })();
 </script>
 </body>
