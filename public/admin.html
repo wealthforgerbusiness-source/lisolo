@@ -167,7 +167,7 @@ a{color:inherit}
 .main{min-width:0}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);box-shadow:0 -10px 28px rgba(70,20,0,.09);padding-bottom:var(--sb)}
 .nav-brand{display:none}
-.nav-list{display:grid;grid-template-columns:repeat(4,1fr);height:var(--navh)}
+.nav-list{display:grid;grid-template-columns:repeat(5,1fr);height:var(--navh)}
 .ni{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:var(--mut);font-size:11.5px;font-weight:700;text-decoration:none;transition:color .2s,background .2s}
 .ni .ic{width:25px;height:25px;transition:transform .3s var(--ease)}
 .ni.on{color:var(--o)}
@@ -222,6 +222,7 @@ a{color:inherit}
     <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.3.7 3.5 2.6 3.5 5.7"/></symbol>
     <symbol id="i-pie" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+    <symbol id="i-poll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 15v-3M12 15V8M16 15v-5"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L3 10.5l7 2.5 2.5 7L21 3z"/><path d="M10 13l11-10"/></symbol>
   </defs>
 </svg>
@@ -235,6 +236,7 @@ a{color:inherit}
       <a class="ni" href="#overview" data-tab="overview"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span class="tx">Aperçu</span></a>
       <a class="ni" href="#users" data-tab="users"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="tx">Utilisateurs</span></a>
       <a class="ni" href="#ages" data-tab="ages"><svg class="ic" aria-hidden="true"><use href="#i-pie"/></svg><span class="tx">Âges</span></a>
+      <a class="ni" href="#polls" data-tab="polls"><svg class="ic" aria-hidden="true"><use href="#i-poll"/></svg><span class="tx">Sondages</span></a>
       <a class="ni" href="#notify" data-tab="notify"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="tx">Notifier</span></a>
     </div>
   </nav>
@@ -286,6 +288,8 @@ a{color:inherit}
     admin_protected: 'Un compte administrateur ne peut pas être supprimé ici.',
     confirm_required: 'Confirmation requise.',
     bad_request: 'Requête invalide.',
+    poll_invalid: 'Vérifie le titre et les choix (2 à 10 choix différents).',
+    poll_closed: 'Ce sondage est terminé.',
     notify_invalid: 'Vérifie le titre, le message et le lien (chemin /… ou https://…).',
     push_unavailable: 'Les notifications ne sont pas configurées sur le serveur.',
     server_error: 'Erreur du serveur. Réessaie dans un instant.'
@@ -875,6 +879,101 @@ a{color:inherit}
     loadHist();
   }
 
+  function pollsPanel(host) {
+    host.textContent = '';
+    var title = h('input', { class: 'inp', type: 'text', id: 'ptitle', maxlength: '120', placeholder: 'Ex. Meilleur manga de l’année', autocomplete: 'off' });
+    var desc = h('input', { class: 'inp', type: 'text', id: 'pdesc', maxlength: '300', placeholder: 'Description (facultatif)', autocomplete: 'off' });
+    var optsBox = h('div', { style: 'display:grid;gap:10px' });
+    var opts = ['', ''];
+    function drawOpts() {
+      optsBox.textContent = '';
+      opts.forEach(function (t, i) {
+        var inp = h('input', { class: 'inp', type: 'text', maxlength: '60', placeholder: 'Choix ' + (i + 1), autocomplete: 'off', value: t });
+        inp.addEventListener('input', function () { opts[i] = inp.value; });
+        var row = h('div', { style: 'display:flex;gap:8px' }, inp);
+        if (opts.length > 2) row.appendChild(h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Supprimer le choix', on: { click: function () { opts.splice(i, 1); drawOpts(); } } }, ic('x')));
+        optsBox.appendChild(row);
+      });
+      if (opts.length < 10) optsBox.appendChild(h('button', { class: 'btn soft sm', type: 'button', on: { click: function () { opts.push(''); drawOpts(); } } }, 'Ajouter un choix'));
+    }
+    drawOpts();
+    var dur = h('select', { class: 'inp', id: 'pdur' },
+      h('option', { value: '0', text: 'Sans date de fin (je clôture moi-même)' }),
+      h('option', { value: '1', text: '1 jour' }), h('option', { value: '3', text: '3 jours' }),
+      h('option', { value: '7', text: '7 jours' }), h('option', { value: '14', text: '14 jours' }), h('option', { value: '30', text: '30 jours' }));
+    var ann = h('input', { type: 'checkbox', id: 'pann', checked: true });
+    var btn = h('button', { class: 'btn pri block xl', type: 'button' }, ic('send'), 'Publier le sondage');
+    var list = h('div', { style: 'display:grid;gap:10px' });
+
+    async function loadList() {
+      try {
+        var d = await api('/api/admin/polls');
+        list.textContent = '';
+        if (!d.items.length) { list.appendChild(h('p', { class: 'nlead', text: 'Aucun sondage pour le moment.' })); return; }
+        d.items.forEach(function (p) {
+          var rows = p.options.map(function (o) {
+            return h('div', { class: 'abar' },
+              h('span', { class: 'lb', text: o.label }),
+              h('span', { class: 'tr' }, (function () { var f = h('i'); f.style.width = (o.pct || 0) + '%'; return f; })()),
+              h('span', { class: 'vl' }, nf.format(o.votes || 0), h('small', { text: (o.pct || 0) + ' %' })));
+          });
+          var actions = h('div', { class: 'ua' });
+          if (p.status === 'open') {
+            var close = h('button', { class: 'btn soft sm', type: 'button' }, 'Clôturer et annoncer');
+            close.addEventListener('click', async function () {
+              if (!(await ask('Clôturer ce sondage ?', 'Les résultats seront annoncés à tous les utilisateurs et plus personne ne pourra voter.', 'Clôturer'))) return;
+              close.classList.add('loading');
+              try { await api('/api/admin/polls/' + p.id + '/close', { method: 'POST', body: {} }); toast('Sondage clôturé, résultats annoncés'); loadList(); }
+              catch (e) { close.classList.remove('loading'); toast(explain(e), 'err'); }
+            });
+            actions.appendChild(close);
+          }
+          var del = h('button', { class: 'btn dang sm', type: 'button' }, 'Supprimer');
+          del.addEventListener('click', async function () {
+            if (!(await ask('Supprimer ce sondage ?', 'Il disparaît pour tous les utilisateurs, avec tous les votes.', 'Supprimer', true))) return;
+            del.classList.add('loading');
+            try { await api('/api/admin/polls/' + p.id, { method: 'DELETE' }); toast('Sondage supprimé'); loadList(); }
+            catch (e) { del.classList.remove('loading'); toast(explain(e), 'err'); }
+          });
+          actions.appendChild(del);
+          list.appendChild(h('article', { class: 'urow' },
+            h('div', { class: 'ui' }, h('b', { text: p.title }), h('span', { text: (p.status === 'open' ? 'En cours' : 'Terminé') + ' · ' + nf.format(p.totalVotes || 0) + ' vote(s) · ' + fmtDate(p.createdAt) })),
+            h('div', { class: 'abars' }, rows),
+            actions));
+        });
+      } catch (e) { list.textContent = ''; list.appendChild(h('p', { class: 'nlead', text: explain(e) })); }
+    }
+
+    btn.addEventListener('click', async function () {
+      var labels = opts.map(function (o) { return o.trim(); });
+      if (title.value.trim().length < 3 || labels.length < 2 || labels.some(function (l) { return !l; })) { toast(ERR.poll_invalid, 'err'); return; }
+      btn.classList.add('loading');
+      try {
+        await api('/api/admin/polls', { method: 'POST', body: { title: title.value.trim(), description: desc.value.trim(), options: labels, durationDays: parseInt(dur.value, 10), announce: ann.checked } });
+        title.value = ''; desc.value = ''; opts = ['', '']; drawOpts();
+        btn.classList.remove('loading');
+        toast('Sondage publié');
+        loadList();
+      } catch (e) { btn.classList.remove('loading'); toast(explain(e), 'err'); }
+    });
+
+    add(host, [
+      h('div', { class: 'sec-h' }, h('h2', { text: 'Nouveau sondage' })),
+      h('p', { class: 'nlead', text: 'Tous les utilisateurs le voient dans l’app et votent une seule fois. Les résultats sont annoncés à la fin.' }),
+      h('div', { class: 'nform' },
+        h('div', { style: 'display:grid;gap:16px' },
+          h('div', null, h('label', { class: 'lbl', for: 'ptitle', text: 'Question' }), title),
+          h('div', null, h('label', { class: 'lbl', for: 'pdesc', text: 'Description' }), desc),
+          h('div', null, h('label', { class: 'lbl', text: 'Choix' }), optsBox),
+          h('div', null, h('label', { class: 'lbl', for: 'pdur', text: 'Durée' }), dur),
+          h('label', { style: 'display:flex;gap:10px;align-items:center;font-weight:700' }, ann, 'Prévenir tout le monde par notification'),
+          btn)),
+      h('div', { class: 'sec-h', style: 'margin-top:26px' }, h('h2', { text: 'Sondages' })),
+      list
+    ]);
+    loadList();
+  }
+
   function skeletonPage() {
     var w = $('#wrap');
     w.textContent = '';
@@ -903,8 +1002,9 @@ a{color:inherit}
     var ages = h('section', { class: 'panel' });
     var users = h('section', { class: 'panel' });
     var notify = h('section', { class: 'panel' });
+    var polls = h('section', { class: 'panel' });
     var top = h('section', null, head, h('div', { style: 'height:12px' }), kpis);
-    var panes = { overview: [top, chart], users: [users], ages: [ages], notify: [notify] };
+    var panes = { overview: [top, chart], users: [users], ages: [ages], polls: [polls], notify: [notify] };
     Object.keys(panes).forEach(function (k) {
       var pane = h('div', { class: 'pane', 'data-pane': k, hidden: true });
       panes[k].forEach(function (c, i) { c.style.setProperty('--i', i); pane.appendChild(c); });
@@ -915,10 +1015,11 @@ a{color:inherit}
     loadAges(ages);
     usersPanel(users);
     notifyPanel(notify);
+    pollsPanel(polls);
     showTab();
   }
 
-  var TABS = { overview: 'Aperçu', users: 'Utilisateurs', ages: 'Âges', notify: 'Notifications' };
+  var TABS = { overview: 'Aperçu', users: 'Utilisateurs', ages: 'Âges', polls: 'Sondages', notify: 'Notifications' };
   function curTab() {
     var t = (location.hash || '').slice(1);
     return TABS[t] ? t : 'overview';
