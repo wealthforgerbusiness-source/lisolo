@@ -148,6 +148,28 @@ a{color:var(--o2);font-weight:700}
 .pr span:nth-child(n+2){text-align:center}
 .pr .pp{font-weight:800;color:var(--o3)}
 .hint.ok{color:var(--o3)}
+
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:52px;text-align:left}
+.inp input{min-width:0}
+@media(min-width:861px) and (max-width:1180px){
+  .hero{padding:40px 32px}
+  .hl{font-size:clamp(32px,4.4vw,46px)}
+  .panel{padding:32px 24px}
+  .card{max-width:440px}
+}
+@media(min-width:861px){.panel{overflow-y:auto}}
+@media(min-width:600px) and (max-width:860px){
+  .hero{padding:calc(env(safe-area-inset-top) + 32px) 40px 72px}
+  .hl{font-size:38px}
+  .panel{padding:32px 40px calc(36px + env(safe-area-inset-bottom))}
+  .card{max-width:520px;margin:0 auto}
+}
+@media(max-width:380px){
+  .hl{font-size:26px}
+  .panel{padding:22px 16px calc(24px + env(safe-area-inset-bottom))}
+  .ch h2{font-size:23px}
+}
+@media(max-height:620px) and (min-width:861px){.hero{padding-top:24px;padding-bottom:24px}.mark{margin-bottom:18px}}
 </style>
 </head>
 <body class="ready">
@@ -169,7 +191,7 @@ a{color:var(--o2);font-weight:700}
       <div id="mainView">
         <header class="ch">
           <h2 id="chTitle">Crée ton lien</h2>
-          <p id="chSub">Un pseudo, une date de naissance, un code secret. 15 secondes, sans email.</p>
+          <p id="chSub">Un pseudo, une date de naissance, un mot de passe. 15 secondes, sans email.</p>
         </header>
 
         <div class="msg" id="msg" role="alert" aria-live="polite" hidden></div>
@@ -219,10 +241,10 @@ a{color:var(--o2);font-weight:700}
           </div>
 
           <div class="fld">
-            <label for="pin">Code secret (4 à 6 chiffres)</label>
+            <label for="pin">Mot de passe</label>
             <div class="inp pin-wrap">
-              <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="••••" maxlength="6">
-              <button type="button" class="eye" id="eye" aria-label="Afficher le code">Voir</button>
+              <input id="pin" name="password" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="8 caractères minimum" maxlength="128">
+              <button type="button" class="eye" id="eye" aria-label="Afficher le mot de passe">Voir</button>
             </div>
             <div class="hint" id="pinHint"></div>
           </div>
@@ -235,10 +257,10 @@ a{color:var(--o2);font-weight:700}
           <button class="btn pri" type="submit" id="submitBtn">Créer mon lien</button>
         </form>
 
-        <button type="button" class="forgot log-only" id="forgotBtn">Code oublié ?</button>
+        <button type="button" class="forgot log-only" id="forgotBtn">Mot de passe oublié ?</button>
         <div class="recover log-only" id="recover" hidden>
           <b>Récupérer mon compte</b>
-          <p>Si tu as lié Google ou Apple à ton compte (dans Profil, Sécuriser mon compte), utilise le même bouton ci-dessus : tu retrouves ton compte, tu n’en crées pas un nouveau.</p>
+          <p>Si tu as lié Google ou Apple à ton compte (Profil, Sécuriser mon compte), utilise le même bouton ci-dessus : tu retrouves ton compte au lieu d’en créer un nouveau.</p>
         </div>
 
         <details class="plans reg-only" id="plans">
@@ -320,10 +342,10 @@ const TEXT = {
   terms_required: 'Tu dois accepter les conditions pour créer un compte.',
   username_invalid: 'Pseudo invalide : 3 à 20 caractères, minuscules, chiffres et _.',
   username_taken: 'Ce pseudo n’est pas disponible.',
-  pin_invalid: 'Le code doit avoir 4 à 6 chiffres.',
-  pin_weak: 'Code trop simple (1234, 0000…). Choisis-en un autre.',
+  password_invalid: 'Le mot de passe doit contenir au moins 8 caractères.',
+  password_weak: 'Mot de passe trop simple. Évite les suites de chiffres et ton pseudo.',
   pin_locked: 'Trop d’essais. Réessaie dans 15 minutes.',
-  bad_credentials: 'Pseudo ou code incorrect.',
+  bad_credentials: 'Pseudo ou mot de passe incorrect.',
   session_failed: 'Connexion impossible pour le moment. Réessaie dans un instant.',
   account_created_login: 'Ton compte est créé. Connecte-toi avec ton pseudo et ton code.',
   too_many_requests: 'Trop de requêtes. Réessaie dans quelques minutes.',
@@ -471,7 +493,7 @@ function checkPseudo(v, el, hintEl, variantsEl) {
 }
 
 function syncGates() {
-  const pin = /^\d{4,6}$/.test(pinEl.value);
+  const pin = mode === 'register' ? pinEl.value.length >= 8 : pinEl.value.length >= 4;
   if (mode === 'register') {
     submitBtn.disabled = busy || !termsCb.checked || !selectedSex || !pin || !birthEl.value || !!birthProblem(birthEl.value) || pseudoEl.dataset.available !== 'true';
   } else {
@@ -506,11 +528,12 @@ function setMode(m) {
   $('#tabLog').setAttribute('aria-selected', String(!reg));
   $('#chTitle').textContent = reg ? 'Crée ton lien' : 'Content de te revoir';
   $('#chSub').textContent = reg
-    ? 'Un pseudo, une date de naissance, un code secret. 15 secondes, sans email.'
-    : 'Entre ton pseudo et ton code secret, ou continue avec Google ou Apple.';
+    ? 'Un pseudo, une date de naissance, un mot de passe. 15 secondes, sans email.'
+    : 'Entre ton pseudo et ton mot de passe, ou continue avec Google ou Apple.';
   submitBtn.textContent = reg ? 'Créer mon lien' : 'Me connecter';
   pinEl.setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
-  $('#pinHint').textContent = reg ? 'Retiens bien ce code. Pour pouvoir récupérer ton compte, lie Google ou Apple depuis ton profil.' : '';
+  pinEl.placeholder = reg ? '8 caractères minimum' : 'Ton mot de passe';
+  $('#pinHint').textContent = reg ? 'Il est stocké chiffré, personne ne peut le lire. Pour retrouver ton compte si tu l’oublies, lie Google ou Apple depuis ton profil.' : '';
   $('#pinHint').className = 'hint';
   $('#pseudoHint').textContent = '';
   $('#pseudoHint').className = 'hint';
@@ -539,11 +562,7 @@ pseudoEl.addEventListener('input', (e) => {
   else syncGates();
 });
 birthEl.addEventListener('input', () => { birthHint(birthEl, $('#birthHint'), 'Ton âge est calculé automatiquement et tu reçois un message le jour de ton anniversaire.'); syncGates(); });
-pinEl.addEventListener('input', (e) => {
-  const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-  if (v !== e.target.value) e.target.value = v;
-  syncGates();
-});
+pinEl.addEventListener('input', syncGates);
 termsCb.addEventListener('change', syncGates);
 function pickSex(m, f, mEl, fEl, set) {
   mEl.addEventListener('click', () => { set('masculin'); mEl.setAttribute('aria-checked', 'true'); fEl.setAttribute('aria-checked', 'false'); syncGates(); });
@@ -556,7 +575,7 @@ $('#eye').addEventListener('click', () => {
   const show = pinEl.type === 'password';
   pinEl.type = show ? 'text' : 'password';
   $('#eye').textContent = show ? 'Cacher' : 'Voir';
-  $('#eye').setAttribute('aria-label', show ? 'Cacher le code' : 'Afficher le code');
+  $('#eye').setAttribute('aria-label', show ? 'Cacher le mot de passe' : 'Afficher le mot de passe');
 });
 $('#tabReg').addEventListener('click', () => setMode('register'));
 $('#tabLog').addEventListener('click', () => setMode('login'));
@@ -569,7 +588,8 @@ form.addEventListener('submit', (ev) => {
   const username = normPseudo(pseudoEl.value);
   const pin = pinEl.value;
   if (!PSEUDO_RE.test(username)) return showMsg(msgEl, TEXT.username_invalid);
-  if (!/^\d{4,6}$/.test(pin)) return showMsg(msgEl, TEXT.pin_invalid);
+  if (mode === 'register' && pin.length < 8) return showMsg(msgEl, TEXT.password_invalid);
+  if (pin.length < 4) return showMsg(msgEl, TEXT.bad_credentials);
   if (mode === 'register') {
     const bp = birthProblem(birthEl.value);
     if (pseudoEl.dataset.available !== 'true') return showMsg(msgEl, TEXT.username_taken);
@@ -577,12 +597,12 @@ form.addEventListener('submit', (ev) => {
     if (!selectedSex) return showMsg(msgEl, TEXT.gender_invalid);
     if (!termsCb.checked) return showMsg(msgEl, TEXT.terms_required);
     run(submitBtn, async () => {
-      await api('/api/auth/pin/register', { method: 'POST', body: { username, pin, acceptTerms: true, confirmAge: true, birthDate: birthEl.value, gender: selectedSex } });
+      await api('/api/auth/pin/register', { method: 'POST', body: { username, password: pin, acceptTerms: true, confirmAge: true, birthDate: birthEl.value, gender: selectedSex } });
       celebrate();
     });
   } else {
     run(submitBtn, async () => {
-      await api('/api/auth/pin/login', { method: 'POST', body: { username, pin } });
+      await api('/api/auth/pin/login', { method: 'POST', body: { username, password: pin } });
       celebrate();
     });
   }
