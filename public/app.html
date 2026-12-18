@@ -89,7 +89,7 @@ a{color:inherit}
 .shell::before{content:"";position:fixed;right:-100px;top:16%;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 70%);pointer-events:none;z-index:0;animation:float 13s ease-in-out infinite}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(126,40,0,.62);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,.22);box-shadow:0 -12px 30px rgba(70,20,0,.2);padding-bottom:var(--sb)}
 .nav-brand{display:none}
-.nav-list{position:relative;display:grid;grid-template-columns:repeat(6,1fr);align-items:center;height:var(--navh)}
+.nav-list{position:relative;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;height:var(--navh)}
 .ni{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:100%;color:rgba(255,255,255,.78);font-size:11px;font-weight:700;transition:color .2s}
 .ni .ic{width:25px;height:25px;transition:transform .3s var(--ease)}
 .ni.on{color:#fff}
@@ -462,7 +462,6 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       <span class="ind" id="ind"></span>
       <button class="ni" type="button" data-tab="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="tx">Accueil</span></button>
       <button class="ni" type="button" data-tab="quiz"><svg class="ic" aria-hidden="true"><use href="#i-quiz"/></svg><span class="tx">Quiz</span></button>
-      <button class="ni" type="button" data-tab="match"><svg class="ic" aria-hidden="true"><use href="#i-heart"/></svg><span class="tx">Match</span></button>
       <button class="ni mid" type="button" id="createBtn" aria-label="Créer"><span class="pl"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="tx">Créer</span></button>
       <button class="ni" type="button" data-tab="messages"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span class="tx">Messages</span><span class="bd" id="bd" hidden></span></button>
       <button class="ni" type="button" data-tab="profile"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span class="tx">Profil</span></button>
@@ -577,10 +576,10 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     invalid_token: 'Connexion invalide. Réessaie.',
     config_missing: 'Connexion Google / Apple non configurée.',
     no_pin: 'Ce compte n’a pas de code secret.',
-    pin_invalid: 'Le code doit avoir 4 à 6 chiffres.',
-    pin_weak: 'Code trop simple. Choisis-en un autre.',
+    password_invalid: 'Le mot de passe doit contenir au moins 8 caractères.',
+    password_weak: 'Mot de passe trop simple. Évite les suites de chiffres et ton pseudo.',
     pin_locked: 'Trop d’essais. Réessaie dans 15 minutes.',
-    bad_credentials: 'Code incorrect.',
+    bad_credentials: 'Mot de passe incorrect.',
     birth_locked: 'Ta date de naissance est déjà confirmée.',
     birth_required: 'Choisis ta date de naissance.',
     birth_invalid: 'Date de naissance invalide.',
@@ -1091,8 +1090,13 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
   function createSheet() {
     openSheet(function (card, close) {
       add(card, [
-        h('h3', { text: 'Créer et partager' }),
-        h('p', { class: 'muted', text: 'Deux liens, deux images. Choisis celui que tu veux mettre en bio ou en statut.' }),
+        h('h3', { text: 'Créer et découvrir' }),
+        h('button', { class: 'opt-b', type: 'button', on: { click: function () { close(); setTimeout(function () { go('match'); }, 320); } } },
+          h('span', { class: 'oi' }, ic('heart')),
+          h('span', null, 'Match', h('small', { text: 'Trouve une personne et échange sur WhatsApp' }))),
+        h('button', { class: 'opt-b', type: 'button', on: { click: function () { close(); setTimeout(function () { go('polls'); }, 320); } } },
+          h('span', { class: 'oi' }, ic('list')),
+          h('span', null, 'Sondages', h('small', { text: 'Vote et découvre les résultats' }))),
         h('button', { class: 'opt-b', type: 'button', on: { click: function () { close(); setTimeout(function () { linkSheet('msg'); }, 320); } } },
           h('span', { class: 'oi' }, ic('chat')),
           h('span', null, 'Lien messages anonymes', h('small', { text: 'Pour recevoir des messages anonymes' }))),
@@ -1953,28 +1957,27 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
   function pinSheet() {
     var me = S.me;
     openSheet(function (card, close) {
-      var cur = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: '6', placeholder: 'Code actuel', autocomplete: 'current-password' });
-      var nw = h('input', { class: 'inp', type: 'password', inputmode: 'numeric', maxlength: '6', placeholder: 'Nouveau code (4 à 6 chiffres)', autocomplete: 'new-password' });
-      [cur, nw].forEach(function (i) { i.addEventListener('input', function () { i.value = i.value.replace(/\D/g, '').slice(0, 6); }); });
-      var go = h('button', { class: 'btn pri block', type: 'button' }, 'Changer mon code');
+      var cur = h('input', { class: 'inp', type: 'password', maxlength: '128', placeholder: 'Mot de passe actuel', autocomplete: 'current-password' });
+      var nw = h('input', { class: 'inp', type: 'password', maxlength: '128', placeholder: 'Nouveau mot de passe (8 caractères minimum)', autocomplete: 'new-password' });
+      var go = h('button', { class: 'btn pri block', type: 'button' }, 'Changer mon mot de passe');
       async function send(body, btn) {
         btn.classList.add('loading');
-        try { await api('/api/me/pin', { method: 'POST', body: body }); toast('Code modifié'); close(); }
+        try { await api('/api/me/pin', { method: 'POST', body: body }); toast('Mot de passe modifié'); close(); }
         catch (e) { btn.classList.remove('loading'); toast(explain(e), 'err'); }
       }
       go.addEventListener('click', function () {
-        if (!/^\d{4,6}$/.test(nw.value)) { toast(ERR.pin_invalid, 'err'); return; }
-        if (!/^\d{4,6}$/.test(cur.value)) { toast(ERR.pin_invalid, 'err'); return; }
-        send({ currentPin: cur.value, newPin: nw.value }, go);
+        if (nw.value.length < 8) { toast(ERR.password_invalid, 'err'); return; }
+        if (!cur.value) { toast('Entre ton mot de passe actuel.', 'err'); return; }
+        send({ currentPassword: cur.value, newPassword: nw.value }, go);
       });
-      var kids = [h('h3', { text: 'Changer mon code secret' }), cur, nw, go];
+      var kids = [h('h3', { text: 'Changer mon mot de passe' }), cur, nw, go];
       (me.linked || []).forEach(function (p) {
         var kind = p === 'apple.com' ? 'apple' : 'google';
-        var b = h('button', { class: 'btn ghost block', type: 'button' }, 'Code oublié : confirmer avec ' + (kind === 'apple' ? 'Apple' : 'Google'));
+        var b = h('button', { class: 'btn ghost block', type: 'button' }, 'Mot de passe oublié : confirmer avec ' + (kind === 'apple' ? 'Apple' : 'Google'));
         b.addEventListener('click', async function () {
-          if (!/^\d{4,6}$/.test(nw.value)) { toast(ERR.pin_invalid, 'err'); return; }
+          if (nw.value.length < 8) { toast(ERR.password_invalid, 'err'); return; }
           b.classList.add('loading');
-          try { var t = await providerToken(kind); await send({ idToken: t, newPin: nw.value }, b); }
+          try { var t = await providerToken(kind); await send({ idToken: t, newPassword: nw.value }, b); }
           catch (e) { b.classList.remove('loading'); if (e.code !== 'cancel') toast(explain(e), 'err'); }
         });
         kids.push(b);
@@ -1989,7 +1992,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     openSheet(function (card, close) {
       var kids = [
         h('h3', { text: 'Sécuriser mon compte' }),
-        h('p', { class: 'muted', text: 'Lie Google ou Apple à ton compte. Si tu oublies ton code, tu te reconnectes avec Google ou Apple et tu retrouves ton compte, sans en recréer un.' })
+        h('p', { class: 'muted', text: 'Lie Google ou Apple à ton compte. Si tu oublies ton mot de passe, tu te reconnectes avec Google ou Apple et tu retrouves ton compte, sans en recréer un.' })
       ];
       function provBtn(kind, label) {
         var key = kind === 'apple' ? 'apple.com' : 'google.com';
@@ -2388,7 +2391,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       planRow,
       plansRow,
       row('shield', 'Sécuriser mon compte (Google / Apple)', secureSheet),
-      me.hasPin ? row('lock', 'Changer mon code secret', pinSheet) : null,
+      me.hasPin ? row('lock', 'Changer mon mot de passe', pinSheet) : null,
       me.birthLocked ? null : row('user', 'Confirmer ma date de naissance', birthSheet),
       row('chat', 'Sondages', function () { go('polls'); }),
       row('edit', 'Nom affiché sur mes liens', editNameSheet),
