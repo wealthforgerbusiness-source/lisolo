@@ -984,6 +984,78 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     } catch (e) {}
   }
 
+  var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var IS_STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+
+  function installSheet() {
+    if (S.installEvt) {
+      var ev = S.installEvt;
+      ev.prompt();
+      ev.userChoice.catch(function () {}).then(function () { S.installEvt = null; render(); });
+      return;
+    }
+    openSheet(function (card, close) {
+      var steps = IS_IOS
+        ? ['Ouvre Lisolo dans Safari (pas dans le navigateur d’une autre app).', 'Appuie sur le bouton Partager, le carré avec la flèche vers le haut, en bas de l’écran.', 'Fais défiler et choisis « Sur l’écran d’accueil ».', 'Appuie sur « Ajouter » : l’icône Lisolo apparaît avec le logo sur ton écran d’accueil.', 'Ouvre toujours Lisolo depuis cette icône pour recevoir les notifications.']
+        : ['Ouvre le menu de ton navigateur (les trois points).', 'Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».', 'Ouvre Lisolo depuis son icône.'];
+      var list = h('ol', { style: 'display:grid;gap:10px;padding-left:20px;font-weight:600;line-height:1.45' });
+      steps.forEach(function (t) { list.appendChild(h('li', { text: t })); });
+      var kids = [
+        h('h3', { text: 'Installer Lisolo' }),
+        h('p', { class: 'muted', text: IS_IOS ? 'Appuie sur le bouton ci-dessous : le menu de ton iPhone s’ouvre. Il te reste à choisir « Sur l’écran d’accueil », puis « Ajouter ».' : 'Installe Lisolo comme une vraie application.' })
+      ];
+      if (IS_IOS) {
+        var go = h('button', { class: 'btn pri block xl', type: 'button' }, ic('share'), 'Ajouter à l’écran d’accueil');
+        go.addEventListener('click', async function () {
+          try {
+            if (!navigator.share) throw new Error('no-share');
+            await navigator.share({ title: 'Lisolo', url: origin + '/app' });
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+            toast('Ouvre Lisolo dans Safari, puis appuie sur Partager en bas de l’écran.', 'err');
+          }
+        });
+        kids.push(go);
+        kids.push(h('p', { class: 'muted', style: 'font-size:13px', text: 'Dans le menu, fais défiler vers le bas si tu ne vois pas « Sur l’écran d’accueil ».' }));
+      }
+      kids.push(h('div', { class: 'muted', style: 'font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.06em', text: 'Les étapes' }));
+      kids.push(list);
+      kids.push(h('button', { class: IS_IOS ? 'btn ghost block' : 'btn pri block', type: 'button', on: { click: close } }, IS_IOS ? 'Fermer' : 'J’ai compris'));
+      add(card, kids);
+    });
+  }
+
+  function dismissed(key) { try { return Date.now() - Number(localStorage.getItem(key) || 0) < 7 * 86400000; } catch (e) { return false; } }
+  function dismiss(key) { try { localStorage.setItem(key, String(Date.now())); } catch (e) {} }
+
+  // Bandeaux de l'accueil : installer l'app, puis activer les notifications.
+  function homePromos() {
+    var box = h('div', { style: 'display:grid;gap:12px' });
+    if (!IS_STANDALONE && (IS_IOS || S.installEvt) && !dismissed('lisolo_install_dismissed')) {
+      var c = h('div', { class: 'card' },
+        h('div', { class: 'h3', text: 'Installe Lisolo' }),
+        h('p', { class: 'muted', text: IS_IOS ? 'Ajoute Lisolo à ton écran d’accueil : l’app s’ouvre en plein écran avec son logo, et tu reçois les notifications.' : 'Installe Lisolo sur ton appareil pour l’ouvrir en un clic et recevoir les notifications.' }),
+        h('div', { class: 'mact', style: 'margin-top:10px' },
+          h('button', { class: 'btn pri', type: 'button', on: { click: installSheet } }, ic(IS_IOS ? 'share' : 'download'), IS_IOS ? 'Ajouter à l’écran d’accueil' : 'Installer'),
+          h('button', { class: 'btn ghost', type: 'button', on: { click: function () { dismiss('lisolo_install_dismissed'); c.remove(); } } }, 'Plus tard')));
+      box.appendChild(c);
+    } else if (PUSH_OK && 'Notification' in window && Notification.permission === 'default' && !dismissed('lisolo_push_dismissed')) {
+      var p = h('div', { class: 'card' },
+        h('div', { class: 'h3', text: 'Active les notifications' }),
+        h('p', { class: 'muted', text: 'Reçois une alerte quand tu as un nouveau message, une demande de match ou un résultat de sondage.' }),
+        h('div', { class: 'mact', style: 'margin-top:10px' },
+          h('button', { class: 'btn pri', type: 'button', on: { click: async function (ev) {
+            var b = ev.currentTarget;
+            b.classList.add('loading');
+            try { await pushEnable(); toast('Notifications activées'); $$('.bell').forEach(function (x) { x.classList.add('on'); }); p.remove(); }
+            catch (e) { b.classList.remove('loading'); toast(explain(e), 'err'); }
+          } } }, ic('bell'), 'Activer'),
+          h('button', { class: 'btn ghost', type: 'button', on: { click: function () { dismiss('lisolo_push_dismissed'); p.remove(); } } }, 'Plus tard')));
+      box.appendChild(p);
+    }
+    return box.children.length ? box : null;
+  }
+
   function notifSheet() {
     var seenBefore = S.notif.seenAt || 0;
     openSheet(function (card, close) {
@@ -1014,6 +1086,12 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
         });
       }
       var kids = [h('h3', { text: 'Notifications' }), list];
+      if (!PUSH_OK && IS_IOS) {
+        kids.push(h('p', { class: 'muted', text: 'Sur iPhone, les alertes ne marchent que depuis l’app installée : installe d’abord Lisolo sur l’écran d’accueil, puis ouvre-la depuis son icône.' }));
+        kids.push(h('button', { class: 'btn pri block', type: 'button', on: { click: function () { close(); setTimeout(installSheet, 320); } } }, ic('download'), 'Installer Lisolo'));
+      } else if (PUSH_OK && 'Notification' in window && Notification.permission === 'denied') {
+        kids.push(h('p', { class: 'muted', text: 'Les notifications sont bloquées pour Lisolo. Autorise-les dans les réglages de ton téléphone (Réglages, Notifications, Lisolo), puis reviens ici.' }));
+      }
       if (PUSH_OK) {
         var pbtn = h('button', { class: 'btn ghost block', type: 'button' });
         var paintPush = function (on) {
@@ -1182,7 +1260,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
     bar.appendChild(bellBtn);
     paintNotifBadges();
 
-    add(view, [hero, stats, usage, planCard, tiles]);
+    add(view, [hero, homePromos(), stats, usage, planCard, tiles]);
     nums.forEach(function (p) { countUp(p[0], p[1]); });
   }
 
@@ -2396,14 +2474,7 @@ body.m-pub .toasts{bottom:calc(var(--sb) + 20px)}
       row('chat', 'Sondages', function () { go('polls'); }),
       row('edit', 'Nom affiché sur mes liens', editNameSheet),
       row('user', 'Changer mon pseudo', editUserSheet),
-      S.installEvt ? row('download', 'Installer l’application', async function () {
-        var ev = S.installEvt;
-        if (!ev) return;
-        ev.prompt();
-        try { await ev.userChoice; } catch (e) {}
-        S.installEvt = null;
-        render();
-      }) : null,
+      IS_STANDALONE ? null : row('download', 'Installer l’application', installSheet),
       PUSH_OK ? row('bell', 'Activer / désactiver les notifications', async function () {
         try {
           if (await pushIsOn()) { await pushDisable(); toast('Notifications désactivées'); }
